@@ -114,7 +114,6 @@ risk_rules:
       - summary
     match:
       any:
-        - new version
         - new versions
         - version update
         - runtime update

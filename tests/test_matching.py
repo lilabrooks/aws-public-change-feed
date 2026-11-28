@@ -238,6 +238,26 @@ class RdsMinorVersionPolicyTests(unittest.TestCase):
         self.assertNotIn(("rds", "service-version-update"), self.matches_for("2026-11-13-oracle-maintenance"))
 
 
+class LambdaFunctionStateEventsPolicyTests(unittest.TestCase):
+    """Guards the removal of `new version` with the announcement it misread.
+
+    The November 20 announcement's only version wording is a customer's
+    function deployment ("once a new version becomes active"), not a Lambda
+    service change, so the dev policy must produce no pair for it.
+    """
+
+    def test_customer_function_deployment_wording_matches_nothing(self):
+        configuration = yaml.safe_load((ROOT / "config/dev.yaml").read_text(encoding="utf-8"))
+        fixtures = json.loads((ROOT / "tests/fixtures/lambda_function_state_events.json").read_text(encoding="utf-8"))
+        item = fixtures["2026-11-20-lambda-function-state-events"]
+        matches = match_announcement(
+            Announcement(item["title"], item["summary"]),
+            load_services(configuration),
+            load_risk_rules(configuration),
+        )
+        self.assertEqual({match.pair: match.matched_terms for match in matches}, {})
+
+
 class ConfigurationLoadingTests(unittest.TestCase):
     def setUp(self):
         with (ROOT / "examples/config.yaml").open(encoding="utf-8") as handle:
