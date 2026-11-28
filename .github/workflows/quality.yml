@@ -93,4 +93,7 @@ jobs:
           tflint_config_path: .tflint.hcl
 
       - name: Validate Terraform roots and run TFLint at the minimum version
+        env:
+          # tflint --init fetches release metadata when the plugin cache misses.
+          GITHUB_TOKEN: ${{ github.token }}
         run: make terraform-check tflint-check REQUIRE_TERRAFORM=1 REQUIRE_TFLINT=1
