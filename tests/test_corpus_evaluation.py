@@ -178,10 +178,15 @@ class CommittedCorpusTests(unittest.TestCase):
 
     def test_production_policy_record_matches_its_exact_inputs_and_pair_evidence(self):
         evidence = PRODUCTION_POLICY_EVIDENCE_PATH.read_text(encoding="utf-8")
-        input_paths = (harness.DEFAULT_CONFIG_PATH, harness.CORPUS_PATH, harness.THRESHOLDS_PATH)
-        for relative_path in input_paths:
-            digest = hashlib.sha256((ROOT / relative_path).read_bytes()).hexdigest()
-            self.assertIn(f"| `{relative_path}` | `{digest}` |", evidence)
+        revisions = [section for section in evidence.split("\n## ") if section.startswith(("Accepted ", "Proposed "))]
+        self.assertTrue(revisions, "the evidence record must contain a policy revision")
+        current = revisions[-1]
+        input_rows = ["| Input | SHA-256 |", "| --- | --- |"]
+        for path in (harness.DEFAULT_CONFIG_PATH, harness.CORPUS_PATH, harness.THRESHOLDS_PATH):
+            digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+            input_rows.append(f"| `{path}` | `{digest}` |")
+        self.assertEqual(current.count(input_rows[0]), 1)
+        self.assertIn("\n".join(input_rows), current)
 
         with (ROOT / harness.DEFAULT_CONFIG_PATH).open(encoding="utf-8") as handle:
             configuration = yaml.safe_load(handle)
@@ -216,10 +221,9 @@ class CommittedCorpusTests(unittest.TestCase):
         lines.append("<!-- production-policy-pairs:end -->")
 
         self.assertEqual(len(configured_pairs), 12)
-        self.assertIn("\n".join(lines), evidence)
-        self.assertIn(
-            "The selected disposition for every configured service and risk-type pair is\n**retain**.", evidence
-        )
+        self.assertEqual(current.count(lines[0]), 1)
+        self.assertIn("\n".join(lines), current)
+        self.assertIn("This policy retains all 12 service/risk pairs.", current)
 
     def test_item_ids_are_unique(self):
         self.assertEqual(harness.duplicate_ids(CORPUS_PATH), [])

@@ -147,8 +147,8 @@ chose removal on 2026-10-05.
 Feeds, services, profiles, risk rules, and thresholds are otherwise unchanged.
 The release built from this policy has a different identity from the active dev
 release, so it must be published before the next live window. The delivery
-preflight refuses an active release whose configuration differs from
-`config/dev.yaml`.
+preflight compares the active release configuration with the reviewed policy
+supplied through `--config`.
 
 ### Revised exact inputs
 
@@ -270,7 +270,6 @@ which uses the plural `engine versions` removed in October.
 
 At 21:49 UTC on November 28, the production acquisition path fetched 100
 items published November 20–27 from the [official What’s New RSS feed](https://aws.amazon.com/about-aws/whats-new/recent/feed/).
-The response body had SHA-256 `01a34461ea8ca5213445926da0deeb280ce000a482eea46c4386c815f7474196`.
 Both policies scored the same normalized titles and summaries. Both matched
 four URLs. The pair count rose from four to five.
 
@@ -286,18 +285,37 @@ configured feeds contributed 71 more announcements and zero matches.
 `newer minor versions` and `Extended Support minor versions` had zero hits
 in this sample. The corpus supplies a historical positive for each.
 
+The acquisition log recorded these response hashes at capture time. Replaying
+the four retained bodies yields the same 171 announcements.
+
+| Feed | Items | SHA-256 of response bytes |
+| --- | ---: | --- |
+| AWS What’s New | 100 | `01a34461ea8ca5213445926da0deeb280ce000a482eea46c4386c815f7474196` |
+| AWS News Blog | 20 | `f2e72a724d8522fa4792c802cdce012d5e9bed8f45fc8d01bf5cba752fa7f04b` |
+| AWS Security Bulletins | 31 | `b52db5dee98574098684373e516b79a1c0269c60a1102bb73a89afc45138f91b` |
+| AWS Security Blog | 20 | `16176432962bb1707d4671a8d36ec7ed912c5f429e7623020debcf086d6bb707` |
+
+Replacing the three phrases with `minor versions` gives the same service/risk
+pairs on the 57 items and the captured feed. It changes the recorded match
+terms on four corpus items and two feed items. It also misclassifies the
+November 13 Oracle downtime fixture.
+
 The [November regression fixtures](../../tests/fixtures/rds_minor_versions.json)
 sit outside the scored corpus. The November 26 case uses the complete
-runtime-normalized RSS title and summary. The three earlier cases use article
-titles and short excerpts from the article bodies. AWS
-announced a community MySQL 8.4.13 minor on November 18 and PostgreSQL
-Extended Support builds on November 10. The November 13 Oracle announcement
-shortens maintenance downtime and mentions the “latest Oracle minor versions.”
+runtime-normalized RSS title and summary. The November 10 PostgreSQL Extended
+Support and November 13 Oracle downtime fixtures use the complete titles and
+summaries from the [November 14 archived What’s New feed](https://web.archive.org/web/20261114134455id_/https://aws.amazon.com/about-aws/whats-new/recent/feed/).
+The archived response has SHA-256 `f3f6e43753b8c548a5babca19b9a731c499706154d1093ee38c40adc7ae02197`.
+The November 18 MySQL 8.4.13 fixture uses an article title and excerpt.
+
+On November 28 a read-only check of the dev pointer and its pinned configuration
+returned SHA-256 `66545778ea430d4abb7cb27bd491e455a8719827be3c49e5cb33ffa0645f0bc1`.
+The pointer records a September 6 promotion. The active policy on that date predates the October revision.
 
 ### Proposed inputs and pair results
 
 `make evaluate-corpus` passed the approved global floors of 0.950 precision
-and 0.800 recall. The proposal retains all 12 service/risk pairs. Per-pair
+and 0.800 recall. This policy retains all 12 service/risk pairs. Per-pair
 rates use the complete corpus, including synthetic items.
 
 | Input | SHA-256 |
