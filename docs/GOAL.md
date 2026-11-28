@@ -70,9 +70,9 @@ Slack carries the generated feed. It is not the source of truth for candidates o
 A milestone is checked only when its whole verification list holds. All eight
 implementation milestones now have their required source, deployment, and
 evidence at the exact boundaries stated below. The repository's full check
-target runs the test suite. On the committed corpus, the proposed November
-policy scores precision 1.000 and recall 0.974, with 38 true positives and
-1 labeled miss.
+target runs the test suite. On the 61-item corpus, the November follow-up
+proposal scored 1.000 precision and 0.927 recall, with 38 true positives,
+zero false positives, and three synthetic misses.
 
 **Short live windows.** Dev is parked between tests. The
 [September 8, 2026 L-57/L-58 evidence](evidence/l57-l58-supervised-live-window-2026-09-08.md)
