@@ -35,7 +35,9 @@ jobs:
       - name: Build and import the Lambda target package
         run: |
           python scripts/build_lambda_package.py --output build/lambda-target.zip
-          python -m venv --without-pip build/lambda-import-venv
+          python -m venv --clear --without-pip build/lambda-import-venv
+          unzip -q build/lambda-target.zip '*.dist-info/*' -d build/lambda-import-venv/metadata
+          PYTHONPATH="$PWD/build/lambda-import-venv/metadata" python -m pip --python build/lambda-import-venv check
           build/lambda-import-venv/bin/python scripts/verify_lambda_package_imports.py --package build/lambda-target.zip
 
       # Without terraform on the runner, make check's terraform-check target
