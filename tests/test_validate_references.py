@@ -397,7 +397,7 @@ class ReferenceValidatorTests(unittest.TestCase):
         self.assertFalse(minimum_setup["with"]["terraform_wrapper"])
         self.assertEqual(
             workflow_pins.assert_pinned(tflint_setup["uses"], "terraform-linters/setup-tflint"),
-            "1cf010d3c7aef302051ccdb68c14c5dc2efa34ef",
+            "6ffdbaa3be476b3431f7275c26966ef32ff60337",
         )
         self.assertEqual(
             tflint_setup["with"],
