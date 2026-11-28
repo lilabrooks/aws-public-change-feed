@@ -381,7 +381,8 @@ class ReferenceValidatorTests(unittest.TestCase):
                 self.assertEqual(required_version_lines, [f'required_version = "{constraint}"'])
         self.assertEqual(setup["with"]["terraform_version"], "1.15.8")
 
-        minimum_steps = workflow["jobs"]["terraform-minimum"]["steps"]
+        minimum_job = workflow["jobs"]["terraform-minimum"]
+        minimum_steps = minimum_job["steps"]
         minimum_setup = next(step for step in minimum_steps if step.get("name") == "Set up minimum Terraform")
         minimum_version_check = next(
             step for step in minimum_steps if step.get("name") == "Confirm minimum Terraform version"
@@ -419,6 +420,10 @@ class ReferenceValidatorTests(unittest.TestCase):
             minimum_check["run"],
             "make terraform-check tflint-check REQUIRE_TERRAFORM=1 REQUIRE_TFLINT=1",
         )
+        self.assertEqual(minimum_check.get("env", {}).get("GITHUB_TOKEN"), "${{ github.token }}")
+        self.assertEqual(minimum_job.get("permissions", workflow.get("permissions")), {"contents": "read"})
+        for scope in (workflow, *workflow["jobs"].values()):
+            self.assertNotIn("GITHUB_TOKEN", scope.get("env", {}))
         tflint_config = (ROOT / ".tflint.hcl").read_text(encoding="utf-8")
         self.assertIn('version = "0.48.0"', tflint_config)
         self.assertIn('source  = "github.com/terraform-linters/tflint-ruleset-aws"', tflint_config)
