@@ -750,6 +750,59 @@
         }
       ],
       "notes": "Security bulletin for the Powertools for AWS Lambda developer toolkit, the Lambda counterpart of the client-wrapper bulletins labeled for RDS."
+    },
+    {
+      "id": "aws-rds-postgresql-18-7-cve-fixes",
+      "provenance": "historical",
+      "category": "security-guidance",
+      "canonical_url": "https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-rds-postgresql-18-7-17-12-16-16-15-20-14-25/",
+      "published_at": "2026-11-26T17:00:00Z",
+      "title": "Amazon RDS for PostgreSQL supports minor versions 18.7, 17.12, 16.16, 15.20, and 14.25",
+      "summary": "Amazon Relational Database Service (RDS) for PostgreSQL now supports the latest minor versions 18.7, 17.12, 16.16, 15.20, and 14.25. We recommend that you upgrade to the latest minor versions to address Common Vulnerabilities and Exposures (CVEs) in prior versions of PostgreSQL, and to benefit from the bug fixes and improvements added by the PostgreSQL community. You can upgrade your databases during scheduled maintenance windows using automatic minor version upgrades. To simplify operations at scale, enable automatic minor version upgrades and use the AWS Organizations Upgrade Rollout Policy to orchestrate multiple upgrades in phases, validating on lower-priority environments before upgrading your most critical ones. You can also use Amazon RDS Blue/Green deployments to minimize downtime for minor version upgrades. For more information, see Upgrading RDS for PostgreSQL DB engine . Amazon RDS for PostgreSQL makes it simple to set up, operate, and scale PostgreSQL deployments in the cloud. See Amazon RDS for PostgreSQL Pricing for pricing details and regional availability. Create or update a fully managed Amazon RDS database in the Amazon RDS Management Console or by using the AWS Command Line Interface (CLI).",
+      "expected_matches": [
+        {
+          "service_id": "rds",
+          "risk_type": "security"
+        },
+        {
+          "service_id": "rds",
+          "risk_type": "service-version-update"
+        }
+      ],
+      "notes": "New PostgreSQL minor releases include fixes for CVEs."
+    },
+    {
+      "id": "aws-aurora-mysql-384-acus",
+      "provenance": "historical",
+      "category": "hard-negative",
+      "canonical_url": "https://aws.amazon.com/about-aws/whats-new/2026/11/aurora-serverless-mysql-supports-384-acu/",
+      "published_at": "2026-11-23T16:00:00Z",
+      "title": "Amazon Aurora serverless for MySQL now supports up to 384 ACUs",
+      "summary": "Amazon Aurora serverless now supports database capacity of up to 384 Aurora Capacity Units (ACUs) for Aurora MySQL-Compatible Edition, a 50% increase from the previous maximum of 256 ACUs. Each ACU provides approximately 2 gibibytes (GiB) of memory with corresponding CPU and networking, so a single Aurora serverless database can now scale up to 768 GiB of memory. When the workload completes, Aurora serverless automatically scales down to zero. This makes Aurora serverless especially well-suited for agentic AI applications, which typically have bursts of activity, long idle windows, and unpredictable traffic patterns. Aurora serverless handles all of it automatically, scaling capacity with your agents, so you only pay for what you use. With 384 ACU support, customers can now use Aurora serverless for even more demanding workloads while continuing to scale down to zero when not in use, paying only for the capacity consumed. For new clusters, select a supported Aurora MySQL engine version and set your maximum capacity up to 384 ACUs. For existing clusters on Platform Version 4, simply modify the cluster to update the maximum capacity setting (and the engine version if needed). There will be no downtime if your database is already on Platform Version 4. For existing clusters on older platform versions, upgrade to Platform Version 4 through a pending maintenance action. 384 ACU support is available for Aurora MySQL versions 3.14 and 8.4.10, running on Platform Version 4. To learn more, see Aurora serverless capacity in the Amazon Aurora User Guide. For pricing details and Region availability, visit Amazon Aurora Pricing . To get started, create or modify an Aurora serverless database in the AWS Management Console .",
+      "expected_matches": [],
+      "notes": "Aurora raises its serverless capacity limit. The engine version is a prerequisite."
+    },
+    {
+      "id": "aws-lambda-function-state-events",
+      "provenance": "historical",
+      "category": "hard-negative",
+      "canonical_url": "https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-function-state-events/",
+      "published_at": "2026-11-20T22:40:00Z",
+      "title": "AWS Lambda now publishes Event Function state change events to Amazon EventBridge",
+      "summary": "AWS Lambda now publishes Event Function state change events to Amazon EventBridge . Lambda emits an event each time an Event Function version changes state because of a customer action, such as creating, updating, publishing, or deleting a function. These events help platform and DevOps teams to trigger automation as soon as a function becomes ready to invoke, an update finishes, or an operation fails, without polling the GetFunction API. Customers use Lambda Event Functions to build APIs, event processing workloads, multi-step workflows, and data pipelines. As organizations grow to thousands of functions, platform teams need to know when a function changes state so they can take the next step. For example, a deployment pipeline can run integration tests and then shift alias traffic once a new version becomes active. Until now, these tools had to poll the GetFunction API to track state changes. Polling consumed API quota, slowed down pipelines, and required custom retry logic, which added operational overhead. With this launch, you can create EventBridge rules that match on fields such as the function ARN, detail type, or state, and route matched events to targets such as AWS Step Functions , AWS Lambda, Amazon SNS , or Amazon SQS . This helps you build reliable, event-driven deployment pipelines across all of your functions, without writing or maintaining custom polling logic. This feature is available in all commercial AWS Regions . You can create rules by using the EventBridge console, AWS Command Line Interface (AWS CLI), AWS SDKs, AWS CloudFormation, AWS Cloud Development Kit (AWS CDK), or AWS Serverless Application Model (AWS SAM). Lambda publishes these events automatically at no additional cost. Standard pricing applies to the targets that your EventBridge rules invoke. To learn more, see the AWS Lambda Developer Guide and the Amazon EventBridge User Guide.",
+      "expected_matches": [],
+      "notes": "The version becoming active belongs to the customer's function."
+    },
+    {
+      "id": "aws-rds-oracle-replica-first-patching",
+      "provenance": "historical",
+      "category": "hard-negative",
+      "canonical_url": "https://aws.amazon.com/about-aws/whats-new/2026/11/rds-oracle-replica-first-patching/",
+      "published_at": "2026-11-20T22:00:00Z",
+      "title": "Amazon RDS for Oracle now supports Replica First Patching for reduced downtime",
+      "summary": "Amazon Relational Database Service (Amazon RDS) for Oracle now supports Replica First Patching, which reduces downtime during minor version upgrades. Replica First Patching is available for Enterprise Edition DB instances. With Replica First Patching, you apply a minor version upgrade to a replica in the same AWS Region first while your primary DB instance continues to serve traffic, and then switch over to the replica when you're ready to complete the upgrade. If the replica is in read-only mode, you can validate the new minor engine version with your read traffic. Replica First Patching helps you keep mission-critical Oracle workloads current on minor versions with less disruption. You choose when to switch over within the switchover window, for example during a low-traffic period. If you don't switch over within the window, Amazon RDS rolls back the replica to its original minor engine version. After the switchover, Amazon RDS completes the upgrade on the new primary DB instance. Amazon RDS then upgrades your other replicas, including your former primary DB instance, to the same minor engine version. We recommend that you connect your applications through the Primary Endpoint when you use Replica First Patching. The Primary Endpoint is a DNS name that resolves to the current primary DB instance, so your applications reach the new primary DB instance after the switchover without connection string changes. Replica First Patching is available at no additional charge in all commercial AWS Regions where Amazon RDS for Oracle is available. Standard pricing applies to the replica DB instance. To learn more, see Upgrading with Replica First Patching in the Amazon RDS User Guide.",
+      "expected_matches": [],
+      "notes": "Replica First Patching changes how operators roll out patches. It names no new Oracle release."
     }
   ]
 }

@@ -3,8 +3,9 @@
 Owner decision: Accepted on 2026-09-01. The owner accepted a matcher revision
 on 2026-10-06; see [Accepted 2026-10-05 revision](#accepted-2026-10-05-revision).
 The [2026-11-28 proposal](#proposed-2026-11-28-revision) adds three phrases
-for minor releases and awaits owner review. A [separate proposal](#proposed-2026-11-28-removal-of-new-version)
-removes the `new version` literal and also awaits owner review.
+for minor releases. A [follow-up proposal](#proposed-2026-11-28-removal-of-generic-version-terms)
+removes two generic terms and labels the four November screen matches. Both
+proposals await owner review.
 
 ## Decision
 
@@ -148,8 +149,8 @@ chose removal on 2026-10-05.
 Feeds, services, profiles, risk rules, and thresholds are otherwise unchanged.
 The release built from this policy has a different identity from the active dev
 release, so it must be published before the next live window. The delivery
-preflight refuses an active release whose configuration differs from
-`config/dev.yaml`.
+preflight compares the active release configuration with the reviewed policy
+supplied through `--config`.
 
 ### Revised exact inputs
 
@@ -271,7 +272,6 @@ which uses the plural `engine versions` removed in October.
 
 At 21:49 UTC on November 28, the production acquisition path fetched 100
 items published November 20–27 from the [official What’s New RSS feed](https://aws.amazon.com/about-aws/whats-new/recent/feed/).
-The response body had SHA-256 `01a34461ea8ca5213445926da0deeb280ce000a482eea46c4386c815f7474196`.
 Both policies scored the same normalized titles and summaries. Both matched
 four URLs. The pair count rose from four to five.
 
@@ -287,24 +287,126 @@ configured feeds contributed 71 more announcements and zero matches.
 `newer minor versions` and `Extended Support minor versions` had zero hits
 in this sample. The corpus supplies a historical positive for each.
 
+The acquisition log recorded these response hashes at capture time. Replaying
+the four retained bodies yields the same 171 announcements.
+
+| Feed | Items | SHA-256 of response bytes |
+| --- | ---: | --- |
+| AWS What’s New | 100 | `01a34461ea8ca5213445926da0deeb280ce000a482eea46c4386c815f7474196` |
+| AWS News Blog | 20 | `f2e72a724d8522fa4792c802cdce012d5e9bed8f45fc8d01bf5cba752fa7f04b` |
+| AWS Security Bulletins | 31 | `b52db5dee98574098684373e516b79a1c0269c60a1102bb73a89afc45138f91b` |
+| AWS Security Blog | 20 | `16176432962bb1707d4671a8d36ec7ed912c5f429e7623020debcf086d6bb707` |
+
+Replacing the three phrases with `minor versions` gives the same service/risk
+pairs on the 57 items and the captured feed. It changes the recorded match
+terms on four corpus items and two feed items. It also misclassifies the
+November 13 Oracle downtime fixture.
+
 The [November regression fixtures](../../tests/fixtures/rds_minor_versions.json)
-sit outside the scored corpus. The November 26 case uses the complete
-runtime-normalized RSS title and summary. The three earlier cases use article
-titles and short excerpts from the article bodies. AWS
-announced a community MySQL 8.4.13 minor on November 18 and PostgreSQL
-Extended Support builds on November 10. The November 13 Oracle announcement
-shortens maintenance downtime and mentions the “latest Oracle minor versions.”
+came from outside this 57-item replay. The November 26 case uses the complete
+runtime-normalized RSS title and summary. The November 10 PostgreSQL Extended
+Support and November 13 Oracle downtime fixtures use the complete titles and
+summaries from the [November 14 archived What’s New feed](https://web.archive.org/web/20261114134455id_/https://aws.amazon.com/about-aws/whats-new/recent/feed/).
+The archived response has SHA-256 `f3f6e43753b8c548a5babca19b9a731c499706154d1093ee38c40adc7ae02197`.
+The November 18 MySQL 8.4.13 fixture uses an article title and excerpt.
+
+On November 28 a read-only check of the dev pointer and its pinned configuration
+returned SHA-256 `66545778ea430d4abb7cb27bd491e455a8719827be3c49e5cb33ffa0645f0bc1`.
+The pointer records a September 6 promotion. The active policy on that date predates the October revision.
 
 ### Proposed inputs and pair results
 
 `make evaluate-corpus` passed the approved global floors of 0.950 precision
-and 0.800 recall. The proposal retains all 12 service/risk pairs. Per-pair
+and 0.800 recall. This policy retains all 12 service/risk pairs. Per-pair
 rates use the complete corpus, including synthetic items.
 
 | Input | SHA-256 |
 | --- | --- |
 | `config/dev.yaml` | `4a4911be34ca8ae563063706be8b3d2ca521e0cf3c93d8e990667b505d10fd1f` |
 | `corpus/announcements.json` | `2fbef37cba1c0eaace88ca1e5aabebf6e88c50d7e3862d890ef07b908db56e0e` |
+| `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
+
+| Service and risk type | Historical positives | Synthetic positives | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: |
+| `eks/breaking-change` | 0 | 0 | undefined | undefined |
+| `eks/end-of-support` | 0 | 3 | 1.000 | 1.000 |
+| `eks/security` | 3 | 0 | 1.000 | 1.000 |
+| `eks/service-version-update` | 2 | 3 | 1.000 | 1.000 |
+| `lambda/breaking-change` | 0 | 2 | 1.000 | 1.000 |
+| `lambda/end-of-support` | 1 | 0 | 1.000 | 1.000 |
+| `lambda/security` | 1 | 1 | 1.000 | 1.000 |
+| `lambda/service-version-update` | 1 | 0 | 1.000 | 1.000 |
+| `rds/breaking-change` | 0 | 0 | undefined | undefined |
+| `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
+| `rds/security` | 10 | 0 | 1.000 | 1.000 |
+| `rds/service-version-update` | 5 | 3 | 1.000 | 0.875 |
+
+## Proposed 2026-11-28 removal of `new version`
+
+The first follow-up removed only `new version`. On the 57 items it scored
+38 TP, 0 FP and 1 FN. The recorded 22:33 UTC run of `scripts/screen_feeds.py`,
+the command behind `make screen-feeds`, fetched 100, 20, 31 and 20 items.
+It reported three unlabeled announcements: PostgreSQL 18.7, Aurora 384 ACUs
+and Oracle Replica First Patching. The latter two matched `engine version`.
+The [revised follow-up below](#proposed-2026-11-28-removal-of-generic-version-terms)
+addresses them as well.
+
+## Proposed 2026-11-28 removal of generic version terms
+
+Remove `new version` and `engine version` from the shared version-update rule.
+In the Lambda announcement, “once a new version becomes active” refers to a
+customer’s function. The Aurora announcement names an engine prerequisite for
+384 ACUs. Oracle describes testing a patch on a replica. These are three
+distinct uses of version wording in announcements about other changes.
+
+Neither term identified a historical version update on the original corpus.
+The two matches lost by removing `engine version` are `syn-edit-revision` and
+`syn-rds-end-of-support`. Both keep their `rds/end-of-support` label. This
+follows the [October decision](#accepted-2026-10-05-revision) to remove a
+generic term with historical false positives despite synthetic coverage.
+The plural `new versions` had zero matches in the corpus and the four-feed screen.
+
+### Same inputs across policies
+
+The fixed 57-item replay preserves the 3/8 to 7/8 comparison for the three
+minor-release phrases. Removing both generic terms detects all five historical
+RDS version updates on those same items (5/8 overall). On the 100-item What’s
+New capture, only the November 26 PostgreSQL release matches. It earns both
+`rds/security` and `rds/service-version-update`. The other 71 feed items
+produce zero matches under all four policies.
+
+| Policy | Version updates on 57 | URLs / pairs on What’s New | False pairs on What’s New | TP / FP / FN on 61 | Precision / recall on 61 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| October | 3/8 | 4 / 4 | 3 | 35 / 3 / 6 | 0.921 / 0.854 |
+| Three minor-release phrases | 7/8 | 4 / 5 | 3 | 40 / 3 / 1 | 0.930 / 0.976 |
+| Also remove `new version` | 7/8 | 3 / 4 | 2 | 40 / 2 / 1 | 0.952 / 0.976 |
+| Remove both generic terms | 5/8 | 1 / 2 | 0 | 38 / 0 / 3 | 1.000 / 0.927 |
+
+The 61-item corpus includes the four announcements that the October and
+three-phrase policies matched on this feed. It stores their complete
+runtime-normalized titles and summaries. The release has both RDS labels.
+The three hard negatives each have a regression for the specific version pair
+that fired. Reintroducing `new version` fails the Lambda case. Reintroducing
+`engine version` fails the Aurora and Oracle cases.
+
+A scratch alternative required an engine-version mention plus configured
+end-of-support wording. Allowing singular and plural mentions recovered all
+three synthetic misses, scoring 8/8 on the original items with the same two
+correct feed pairs. It added zero historical matches. The current config
+supports one rule per risk type. Expressing that condition alongside the
+independent release terms would require a change to that contract.
+
+### Proposed inputs and pair results
+
+`make evaluate-corpus` scores 61 items (46 historical and 15 synthetic).
+The global floors are 0.950 precision and 0.800 recall. Six historical RDS
+version updates match, including November 26. Overall RDS version-update
+recall is 6/9. This policy retains all 12 service/risk pairs.
+
+| Input | SHA-256 |
+| --- | --- |
+| `config/dev.yaml` | `e7ad8ea5340117e85159542820f5d361b5e8bfd4c2c55e96068522c73eb01f56` |
+| `corpus/announcements.json` | `be87967134a95e30c284991d9ba16c45a21b3ce5343ba05ea290543a7d16bbd5` |
 | `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
 
 <!-- production-policy-pairs:start -->
@@ -320,74 +422,8 @@ rates use the complete corpus, including synthetic items.
 | `lambda/service-version-update` | 1 | 0 | 1.000 | 1.000 |
 | `rds/breaking-change` | 0 | 0 | undefined | undefined |
 | `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
-| `rds/security` | 10 | 0 | 1.000 | 1.000 |
-| `rds/service-version-update` | 5 | 3 | 1.000 | 0.875 |
+| `rds/security` | 11 | 0 | 1.000 | 1.000 |
+| `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
 <!-- production-policy-pairs:end -->
-
-## Proposed 2026-11-28 removal of `new version`
-
-Remove the literal `new version` from the shared
-`watched-service-version-update` rule in `config/dev.yaml`. This builds on the
-[2026-11-28 revision](#proposed-2026-11-28-revision) and is reviewed
-separately.
-
-### Reason
-
-The November screen reported Lambda function state events as an unlabeled
-`lambda/service-version-update` match on `new version`. The announcement's only
-version wording is a customer's deployment step, "once a new version becomes
-active." The term fires on none of the 57 corpus items under the October policy
-or the November proposal, so it has no true positive. `AGENTS.md` removes a
-term with no true positive and any false positive rather than excluding the
-case.
-
-### Corpus and feed results
-
-`make evaluate-corpus` reports the same figures as the November proposal:
-precision 1.000 and recall 0.974 (38 TP, 0 FP, 1 FN). Every row of the pair
-table above is unchanged and is checked against the inputs below.
-
-Replaying the same What’s New response (SHA-256
-`01a34461ea8ca5213445926da0deeb280ce000a482eea46c4386c815f7474196`) through
-the runtime parser and normalizer gives three URLs and four pairs, down from
-four and five. Only the Lambda match is gone. A live `make screen-feeds` run at
-22:33 UTC screened 171 announcements from all four feeds and reported three
-unlabeled URLs: the November 26 PostgreSQL release and the two `engine version`
-false positives.
-
-### Retained terms
-
-`engine version` still matches Aurora MySQL 384 ACUs and Oracle Replica First
-Patching, recorded above as false positives. Both of its corpus true positives
-are synthetic, `syn-edit-revision` and `syn-rds-end-of-support`, so it does not
-meet the removal rule. Removing it would lower overall recall to 0.923 (36 TP,
-3 FN) and `rds/service-version-update` recall to 0.625.
-
-`new versions` has no true or false positive in the corpus or the November
-screen and is retained.
-
-A scratch measurement, not a corpus change: labeling the four November screen
-matches with their runtime-normalized text, the PostgreSQL release as positive
-for both RDS pairs and the other three as negatives, gives overall precision
-0.930 under the November proposal, below the 0.950 floor. With `new version`
-removed it is 0.952.
-
-### Regression fixture
-
-[`lambda_function_state_events.json`](../../tests/fixtures/lambda_function_state_events.json)
-holds the complete runtime-normalized title and summary from that response.
-`LambdaFunctionStateEventsPolicyTests` requires the dev policy to produce no
-pair for it. With `new version` restored, it fails on
-`lambda/service-version-update`.
-
-`examples/config.yaml` keeps `new version`. That file belongs to the
-independent contract bundle, whose release and identity hashes do not follow
-the dev policy.
-
-| Input | SHA-256 |
-| --- | --- |
-| `config/dev.yaml` | `3ed16bf2e4d4c64377afcd220f2a3156f284319f3d2efe3f2121982c5532e982` |
-| `corpus/announcements.json` | `2fbef37cba1c0eaace88ca1e5aabebf6e88c50d7e3862d890ef07b908db56e0e` |
-| `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
 
 References verified: 2026-11-28.
