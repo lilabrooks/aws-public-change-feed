@@ -38,7 +38,12 @@ from aws_public_change_feed.corpus import (  # noqa: E402
     load_thresholds,
 )
 from aws_public_change_feed.evaluation import Score, evaluate_corpus, format_report  # noqa: E402
-from aws_public_change_feed.matching import load_risk_rules, load_services, match_announcement  # noqa: E402
+from aws_public_change_feed.matching import (  # noqa: E402
+    Announcement,
+    load_risk_rules,
+    load_services,
+    match_announcement,
+)
 from aws_public_change_feed.normalize import normalize_text  # noqa: E402
 
 CORPUS_PATH = ROOT / "corpus/announcements.json"
@@ -294,20 +299,24 @@ class CommittedCorpusTests(unittest.TestCase):
 
         self.assertIn(current_baseline, " ".join(decision.split()))
 
-    def test_november_security_bulletins_keep_their_captured_text_and_reviewed_labels(self):
+    def test_november_security_bulletins_match_their_reviewed_labels_from_captured_text(self):
         entries = {entry.id: entry for entry in load_corpus(CORPUS_PATH)}
+        configuration = yaml.safe_load((ROOT / harness.DEFAULT_CONFIG_PATH).read_text(encoding="utf-8"))
+        services, rules = load_services(configuration), load_risk_rules(configuration)
         # Digests of the runtime-normalized title, NUL, and summary from the November 29 (UTC) RSS capture.
-        for item_id, bulletin, service, digest in (
+        for item_id, bulletin, service, alias, digest in (
             (
                 "aws-bulletin-aurora-go-wrapper-dialect-detection",
                 "2026-182-aws",
                 "rds",
+                "Aurora PostgreSQL",
                 "dc8051550d3bd7e0d8cf701cada72d4b433b9d90a31b41589a3b37c38796505c",
             ),
             (
                 "aws-bulletin-eks-private-ca-connector",
                 "2026-187-aws",
                 "eks",
+                "EKS add-on",
                 "abc0d4756badc716466b84bda7b23da0a1e98a6ad47ae645c2fdccf0374fd4a3",
             ),
         ):
@@ -320,6 +329,23 @@ class CommittedCorpusTests(unittest.TestCase):
                 self.assertEqual(entry.category, "security-guidance")
                 self.assertEqual(entry.expected_pairs, {(service, "security")})
                 self.assertEqual(hashlib.sha256(f"{entry.title}\0{entry.summary}".encode()).hexdigest(), digest)
+                matches = match_announcement(entry.announcement, services, rules)
+                self.assertEqual([match.pair for match in matches], [(service, "security")])
+                self.assertIn(alias, matches[0].matched_aliases)
+                self.assertIn("CVE", matches[0].matched_terms)
+
+    def test_component_bulletins_without_full_service_aliases_stay_unmatched(self):
+        configuration = yaml.safe_load((ROOT / harness.DEFAULT_CONFIG_PATH).read_text(encoding="utf-8"))
+        services, rules = load_services(configuration), load_risk_rules(configuration)
+        for announcement in (
+            Announcement("CVE in PostgreSQL client", "The AWS Advanced Go Wrapper is affected. Aurora is unaffected."),
+            Announcement(
+                "CVE in aws-privateca-issuer on Kubernetes",
+                "Only self-managed clusters are affected. EKS is unaffected.",
+            ),
+        ):
+            with self.subTest(title=announcement.title):
+                self.assertEqual(match_announcement(announcement, services, rules), ())
 
     def test_oracle_maintenance_hard_negative_uses_the_archived_rss_fixture(self):
         fixtures = json.loads((ROOT / "tests/fixtures/rds_minor_versions.json").read_text(encoding="utf-8"))
