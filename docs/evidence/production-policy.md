@@ -8,7 +8,9 @@ removes two generic terms and labels the four November screen matches. Pull
 requests #228 and #229 merged into `main` on November 28. A dev readback at
 20:42 EST that evening confirmed the merged configuration. [Dev promotion record](#dev-policy-promotion)
 The [November 28 corpus review](#proposed-2026-11-28-corpus-revision)
-measures the configuration on `main` against three additional historical announcements.
+measured the merged November configuration against three additional historical
+announcements. The [security bulletin alias proposal](#proposed-2026-11-28-security-bulletin-aliases)
+replays two service names on that corpus and the same feed capture.
 
 ## Decision
 
@@ -523,5 +525,80 @@ reread the pointer and both pinned S3 objects. The configuration SHA-256 was
 matching `config/dev.yaml` in merge commit `17296ff`. The inventory bytes
 matched the prior release. Before and after promotion, the watcher’s
 EventBridge schedule was disabled and its Lambda reserved concurrency was zero.
+
+## Proposed 2026-11-28 security bulletin aliases
+
+For issue #231, this proposal adds `Aurora PostgreSQL` to RDS and `EKS add-on` to EKS.
+The Go Wrapper bulletin names the affected database dialect. The Private CA
+Connector bulletin identifies an affected EKS add-on version in its summary.
+In each case the existing security rule supplies the independent `CVE` match.
+The proposal awaits owner review. The last recorded dev promotion selected
+the baseline configuration. [Issue #231](https://github.com/lilabrooks/aws-public-change-feed/issues/231) · [Dev promotion](#dev-policy-promotion)
+
+The baseline was `main` at `c5e7e2f`. Each trial used the same 64 labeled items
+and the same 171 feed items. We verified all four retained response hashes,
+replayed the bytes through `FeedWatcher` with the deployment limits, and compared
+every service/risk pair by canonical URL. Six feed items also appear in the
+corpus, including both target bulletins. [Capture counts and SHA-256 hashes](#proposed-2026-11-28-corpus-revision)
+
+| RDS alias added | EKS alias added | Corpus TP / FP / FN | Matched feed items | Feed pairs |
+| --- | --- | ---: | ---: | ---: |
+| — | — | 38 / 0 / 5 | 1 | 2 |
+| `Aurora PostgreSQL` | — | 39 / 0 / 4 | 2 | 3 |
+| — | `EKS add-on` | 39 / 0 / 4 | 2 | 3 |
+| **`Aurora PostgreSQL`** | **`EKS add-on`** | **40 / 0 / 3** | **3** | **4** |
+| `Aurora` | `EKS` | 40 / 0 / 3 | 3 | 4 |
+| `AWS Advanced Go Wrapper` | `aws-privateca-issuer` | 40 / 0 / 3 | 3 | 4 |
+| `PostgreSQL` | `Kubernetes` | 40 / 0 / 3 | 5 | 6 |
+
+The proposed aliases added exactly two pairs on each replay, `rds/security`
+for bulletin 2026-182-AWS and `eks/security` for 2026-187-AWS. The November 26
+PostgreSQL release kept both original labels. No prior pair disappeared.
+Two CloudWatch Observability posts mention the EKS add-on and produced no
+match. The corpus item about AWS Transform names Aurora PostgreSQL as a
+migration target and also stayed unmatched.
+
+The bare service names recovered the same pairs and changed the alias evidence
+on 21 existing corpus pairs. The proposed phrases changed that evidence on six.
+The component names identify a client and a Kubernetes controller. In two
+synthetic controls about upstream components, Aurora and EKS are mentioned as
+unaffected. The bare names, component names and generic aliases each flagged
+both controls. The proposed phrases flagged neither. These controls are
+outside the two replay totals.
+
+The generic aliases produced two false alerts on the feed sample. The Envoy
+launch discusses CVE patching and Kubernetes integration. Bulletin 2026-198-AWS
+describes the open-source pgactive PostgreSQL extension. Neither announcement
+identifies an affected watched service.
+
+`make evaluate-corpus` scored the proposed policy at 1.000 precision and
+0.930 recall, above the 0.950 and 0.800 global floors. EKS security went
+from 3/4 to 4/4 and RDS security from 11/12 to 12/12. The three misses are
+synthetic RDS version updates. These counts cover this corpus and capture.
+An incidental mention of either full alias alongside qualifying risk text can
+still match. This policy retains all 12 service/risk pairs.
+
+| Input | SHA-256 |
+| --- | --- |
+| `config/dev.yaml` | `378ad693c7f11faf78286dec8268ca5499afc8a557f06bf62cf2dfc1b8f65444` |
+| `corpus/announcements.json` | `a4171fc59526b37fd3d780d0bfd010916c695e55977e76e388d5fd1008ae08b1` |
+| `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
+
+<!-- production-policy-pairs:start -->
+| Service and risk type | Historical positives | Synthetic positives | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: |
+| `eks/breaking-change` | 0 | 0 | undefined | undefined |
+| `eks/end-of-support` | 0 | 3 | 1.000 | 1.000 |
+| `eks/security` | 4 | 0 | 1.000 | 1.000 |
+| `eks/service-version-update` | 2 | 3 | 1.000 | 1.000 |
+| `lambda/breaking-change` | 0 | 2 | 1.000 | 1.000 |
+| `lambda/end-of-support` | 1 | 0 | 1.000 | 1.000 |
+| `lambda/security` | 1 | 1 | 1.000 | 1.000 |
+| `lambda/service-version-update` | 1 | 0 | 1.000 | 1.000 |
+| `rds/breaking-change` | 0 | 0 | undefined | undefined |
+| `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
+| `rds/security` | 12 | 0 | 1.000 | 1.000 |
+| `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
+<!-- production-policy-pairs:end -->
 
 References verified: 2026-11-28.

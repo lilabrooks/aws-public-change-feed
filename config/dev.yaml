@@ -40,6 +40,7 @@ services:
     aliases:
       - Amazon EKS
       - Amazon Elastic Kubernetes Service
+      - EKS add-on
     recommended_action: Review supported Kubernetes versions and plan required cluster upgrades.
 
   rds:
@@ -48,6 +49,7 @@ services:
       - Amazon RDS
       - Amazon Relational Database Service
       - Amazon Aurora
+      - Aurora PostgreSQL
     recommended_action: Review database engine versions, support dates, and maintenance requirements.
 
   lambda:

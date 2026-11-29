@@ -70,10 +70,11 @@ Slack carries the generated feed. It is not the source of truth for candidates o
 A milestone is checked only when its whole verification list holds. All eight
 implementation milestones now have their required source, deployment, and
 evidence at the exact boundaries stated below. The repository's full check
-target runs the test suite. On the 64-item corpus, the policy on `main` scored
-1.000 precision and 0.884 recall, with 38 true positives, zero false positives,
-and five misses. Two misses are historical security bulletins and three are
-synthetic RDS version updates.
+target runs the test suite. On the 64-item corpus, the November dev policy
+matched 38 of 43 expected pairs. The proposed service aliases recover the
+Aurora PostgreSQL and EKS add-on security bulletins, bringing recall from
+0.884 to 0.930 with zero false positives. The three remaining misses are
+synthetic RDS version updates. [Alias replay](evidence/production-policy.md#proposed-2026-11-28-security-bulletin-aliases)
 
 **Short live windows.** Dev is parked between tests. The
 [September 8, 2026 L-57/L-58 evidence](evidence/l57-l58-supervised-live-window-2026-09-08.md)
