@@ -532,14 +532,17 @@ For issue #231, this proposal adds `Aurora PostgreSQL` to RDS and `EKS add-on` t
 The Go Wrapper bulletin names the affected database dialect. The Private CA
 Connector bulletin identifies an affected EKS add-on version in its summary.
 In each case the existing security rule supplies the independent `CVE` match.
-The proposal awaits owner review. The last recorded dev promotion selected
-the baseline configuration. [Issue #231](https://github.com/lilabrooks/aws-public-change-feed/issues/231) · [Dev promotion](#dev-policy-promotion)
+Issue #231 tracks the owner's decision on these aliases and the rationale.
+The November 28 dev promotion selected the baseline configuration.
+[Issue #231](https://github.com/lilabrooks/aws-public-change-feed/issues/231) · [Dev promotion](#dev-policy-promotion)
 
 The baseline was `main` at `c5e7e2f`. Each trial used the same 64 labeled items
 and the same 171 feed items. We verified all four retained response hashes,
 replayed the bytes through `FeedWatcher` with the deployment limits, and compared
 every service/risk pair by canonical URL. Six feed items also appear in the
-corpus, including both target bulletins. [Capture counts and SHA-256 hashes](#proposed-2026-11-28-corpus-revision)
+corpus, including both target bulletins. Each alias recovered one distinct
+historical announcement across the two replays. The other 165 feed items yielded
+no new pairs with the proposed aliases. [Capture counts and SHA-256 hashes](#proposed-2026-11-28-corpus-revision)
 
 | RDS alias added | EKS alias added | Corpus TP / FP / FN | Matched feed items | Feed pairs |
 | --- | --- | ---: | ---: | ---: |
@@ -549,34 +552,44 @@ corpus, including both target bulletins. [Capture counts and SHA-256 hashes](#pr
 | **`Aurora PostgreSQL`** | **`EKS add-on`** | **40 / 0 / 3** | **3** | **4** |
 | `Aurora` | `EKS` | 40 / 0 / 3 | 3 | 4 |
 | `AWS Advanced Go Wrapper` | `aws-privateca-issuer` | 40 / 0 / 3 | 3 | 4 |
+| `PostgreSQL` | — | 39 / 0 / 4 | 3 | 4 |
+| — | `Kubernetes` | 39 / 0 / 4 | 3 | 4 |
 | `PostgreSQL` | `Kubernetes` | 40 / 0 / 3 | 5 | 6 |
 
 The proposed aliases added exactly two pairs on each replay, `rds/security`
 for bulletin 2026-182-AWS and `eks/security` for 2026-187-AWS. The November 26
 PostgreSQL release kept both original labels. No prior pair disappeared.
-Two CloudWatch Observability posts mention the EKS add-on and produced no
-match. The corpus item about AWS Transform names Aurora PostgreSQL as a
-migration target and also stayed unmatched.
+Both CloudWatch Observability add-on posts already named `Amazon EKS` and
+produced no pair under either policy. The corpus item about AWS Transform
+names Aurora PostgreSQL as a migration target and also stayed unmatched.
 
-The bare service names recovered the same pairs and changed the alias evidence
-on 21 existing corpus pairs. The proposed phrases changed that evidence on six.
-The component names identify a client and a Kubernetes controller. In two
-synthetic controls about upstream components, Aurora and EKS are mentioned as
-unaffected. The bare names, component names and generic aliases each flagged
-both controls. The proposed phrases flagged neither. These controls are
-outside the two replay totals.
+The bare names and proposed phrases produced identical pairs on both samples.
+Match evidence gained an alias on 21 existing corpus pairs with the bare
+names and on six with the proposed phrases. The proposal favors phrases that
+name the engine or managed add-on directly.
 
-The generic aliases produced two false alerts on the feed sample. The Envoy
-launch discusses CVE patching and Kubernetes integration. Bulletin 2026-198-AWS
-describes the open-source pgactive PostgreSQL extension. Neither announcement
-identifies an affected watched service.
+Two synthetic test cases mention an upstream component and say “Aurora is
+unaffected” or “EKS is unaffected.” Both omit the full proposed alias. Adding
+the corresponding bare name, component name or generic alias to the policy
+makes each case match. With “Aurora PostgreSQL is unaffected” or “EKS add-on
+is unaffected” substituted, the baseline produces no pair and the proposal
+produces the corresponding security pair. The matcher recognizes the literal
+phrase even in a negated sentence. These tests sit outside the two replay totals.
+
+The generic names each added one further feed pair. `Kubernetes` produced a
+false `eks/security` alert on the Envoy launch, which discusses proxy patching
+and Kubernetes integration. `PostgreSQL` produced an unlabeled `rds/security`
+pair on the pgactive bulletin. RDS release notes list pgactive 2.1.7 for
+PostgreSQL 17.8, within the upstream bulletin's affected range. The patch
+status of the managed build is unverified. If the owner labels pgactive as
+potentially relevant to RDS, both baseline and proposal miss that feed pair.
+The 64-item corpus excludes this bulletin.
+[AWS bulletin 2026-198-AWS](https://aws.amazon.com/security/security-bulletins/2026-198-aws/) · [RDS for PostgreSQL release notes](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-versions.html)
 
 `make evaluate-corpus` scored the proposed policy at 1.000 precision and
 0.930 recall, above the 0.950 and 0.800 global floors. EKS security went
 from 3/4 to 4/4 and RDS security from 11/12 to 12/12. The three misses are
-synthetic RDS version updates. These counts cover this corpus and capture.
-An incidental mention of either full alias alongside qualifying risk text can
-still match. This policy retains all 12 service/risk pairs.
+synthetic RDS version updates. This policy retains all 12 service/risk pairs.
 
 | Input | SHA-256 |
 | --- | --- |

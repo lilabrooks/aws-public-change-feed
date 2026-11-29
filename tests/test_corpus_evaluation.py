@@ -334,7 +334,7 @@ class CommittedCorpusTests(unittest.TestCase):
                 self.assertIn(alias, matches[0].matched_aliases)
                 self.assertIn("CVE", matches[0].matched_terms)
 
-    def test_upstream_component_bulletins_with_incidental_service_mentions_stay_unmatched(self):
+    def test_component_bulletins_without_full_service_aliases_stay_unmatched(self):
         configuration = yaml.safe_load((ROOT / harness.DEFAULT_CONFIG_PATH).read_text(encoding="utf-8"))
         services, rules = load_services(configuration), load_risk_rules(configuration)
         for announcement in (
