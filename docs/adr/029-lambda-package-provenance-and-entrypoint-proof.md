@@ -274,7 +274,7 @@ escapes it and a Lambda-image probe would have caught that defect.
 References verified: 2026-09-06.
 
 - [Amazon S3 PutObject checksums](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html)
-- [AWS provider 6.58.0 S3 object data source](https://github.com/hashicorp/terraform-provider-aws/blob/v6.58.0/website/docs/d/s3_object.html.markdown)
+- [AWS provider 6.58.0 S3 object data source](https://raw.githubusercontent.com/hashicorp/terraform-provider-aws/v6.58.0/website/docs/d/s3_object.html.markdown)
 - [AWS Lambda Python handler requirements](https://docs.aws.amazon.com/lambda/latest/dg/python-handler.html)
 - [GitHub artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations)
 - [SLSA build track](https://slsa.dev/spec/v1.2/build-track-basics)
