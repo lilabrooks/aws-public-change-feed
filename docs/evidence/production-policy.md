@@ -4,8 +4,11 @@ Owner decision: Accepted on 2026-09-01. The owner accepted a matcher revision
 on 2026-10-06; see [Accepted 2026-10-05 revision](#accepted-2026-10-05-revision).
 The [2026-11-28 proposal](#proposed-2026-11-28-revision) adds three phrases
 for minor releases. A [follow-up proposal](#proposed-2026-11-28-removal-of-generic-version-terms)
-removes two generic terms and labels the four November screen matches. Both
-proposals await owner review.
+removes two generic terms and labels the four November screen matches. Pull
+requests #228 and #229 merged into `main` on November 28. The dev pointer
+read that day still showed the September release.
+The [November 28 corpus review](#proposed-2026-11-28-corpus-revision)
+measures the configuration on `main` against three additional historical announcements.
 
 ## Decision
 
@@ -423,6 +426,70 @@ recall is 6/9. This policy retains all 12 service/risk pairs.
 | `rds/breaking-change` | 0 | 0 | undefined | undefined |
 | `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
 | `rds/security` | 11 | 0 | 1.000 | 1.000 |
+| `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
+<!-- production-policy-pairs:end -->
+
+## Proposed 2026-11-28 corpus revision
+
+At 20:09 EST on November 28 (01:09 UTC on November 29), the four configured public feeds returned 171
+normalized announcements. The matcher produced two pairs on one item, the
+November 26 PostgreSQL release already in the corpus. A review that also
+included the unmatched announcements identified two security bulletins.
+Both have CVE evidence. Their titles and summaries use service names outside
+the configured aliases.
+
+- The AWS Advanced Go Wrapper vulnerability affects Aurora PostgreSQL.
+  The corpus already labels earlier Aurora client-wrapper bulletins
+  `rds/security`. [AWS bulletin 2026-182-AWS](https://aws.amazon.com/security/security-bulletins/rss/2026-182-aws/)
+- The AWS Private CA Connector for Kubernetes bulletin explicitly lists an
+  affected EKS add-on, supporting `eks/security` under the same precedent as
+  the EKS Network Policy Agent. [AWS bulletin 2026-187-AWS](https://aws.amazon.com/security/security-bulletins/rss/2026-187-aws/)
+
+Replaying the captured Security Bulletins RSS body through `FeedWatcher`
+reproduced both entries. Its SHA-256 was
+`b52db5dee98574098684373e516b79a1c0269c60a1102bb73a89afc45138f91b`.
+The third addition comes from the November 14 What’s New RSS archive
+documented above. Its full November 13 Oracle entry describes shorter
+maintenance downtime and carries zero labels. Adding the phrase
+`automatic minor version upgrades` in a scratch run produced a version alert
+on this entry. The same phrase added no pair on the previous 61 items.
+
+Two synthetic hard negatives now exercise their intended conditions. Without
+the `now available in` exclusion, the regional announcement matches on
+`cumulative update`. Treating the `AWS Lambda` alias as a plain substring
+makes a tutorial about “AWS Lambdas” produce a breaking-change alert. The
+punctuation example keeps its expected labels and records the earlier removals
+of `engine version` and `engine versions`.
+
+`make evaluate-corpus` scores 64 announcements (49 historical and 15
+synthetic). It detects 38 of 43 expected pairs, with zero false positives.
+Precision is 1.000 and recall is 0.884. The five misses are the two security
+bulletins and the three synthetic RDS version cases from the 61-item replay.
+The September dev configuration, replayed offline on the same corpus,
+produced 36 true positives, nine false positives, and seven misses (precision
+0.800, recall 0.837). The global floors are 0.950 precision and 0.800 recall.
+This policy retains all 12 service/risk pairs.
+
+| Input | SHA-256 |
+| --- | --- |
+| `config/dev.yaml` | `e7ad8ea5340117e85159542820f5d361b5e8bfd4c2c55e96068522c73eb01f56` |
+| `corpus/announcements.json` | `445949b1d6f1c0b2c2d2b4e068055a8c67274a942ee7aa193c33d9d3ca4ed35a` |
+| `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
+
+<!-- production-policy-pairs:start -->
+| Service and risk type | Historical positives | Synthetic positives | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: |
+| `eks/breaking-change` | 0 | 0 | undefined | undefined |
+| `eks/end-of-support` | 0 | 3 | 1.000 | 1.000 |
+| `eks/security` | 4 | 0 | 1.000 | 0.750 |
+| `eks/service-version-update` | 2 | 3 | 1.000 | 1.000 |
+| `lambda/breaking-change` | 0 | 2 | 1.000 | 1.000 |
+| `lambda/end-of-support` | 1 | 0 | 1.000 | 1.000 |
+| `lambda/security` | 1 | 1 | 1.000 | 1.000 |
+| `lambda/service-version-update` | 1 | 0 | 1.000 | 1.000 |
+| `rds/breaking-change` | 0 | 0 | undefined | undefined |
+| `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
+| `rds/security` | 12 | 0 | 1.000 | 0.917 |
 | `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
 <!-- production-policy-pairs:end -->
 

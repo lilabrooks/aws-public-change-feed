@@ -70,9 +70,10 @@ Slack carries the generated feed. It is not the source of truth for candidates o
 A milestone is checked only when its whole verification list holds. All eight
 implementation milestones now have their required source, deployment, and
 evidence at the exact boundaries stated below. The repository's full check
-target runs the test suite. On the 61-item corpus, the November follow-up
-proposal scored 1.000 precision and 0.927 recall, with 38 true positives,
-zero false positives, and three synthetic misses.
+target runs the test suite. On the 64-item corpus, the policy on `main` scored
+1.000 precision and 0.884 recall, with 38 true positives, zero false positives,
+and five misses. Two misses are historical security bulletins and three are
+synthetic RDS version updates.
 
 **Short live windows.** Dev is parked between tests. The
 [September 8, 2026 L-57/L-58 evidence](evidence/l57-l58-supervised-live-window-2026-09-08.md)
@@ -100,7 +101,7 @@ verification, and cover expired feed-lease URL parity with exact DynamoDB claim
 call counts. The milestone required no AWS activation and changed neither the
 product scope nor its operating mode.
 
-**Corpus and evaluation harness.** Complete. `corpus/announcements.json` holds 61 labeled announcements, 33 of them negative examples, with 41 expected positive matches. `src/evaluation.py` reports precision and recall per service and risk type. Edited announcements, overlapping feeds, missing publication dates, and deterministic replay are covered by tests. `corpus/thresholds.json` sets global floors only, and the harness already supports per-pair overrides. The observed counts do not justify those overrides: four of the ten pairs with any positive carry only one or two true positives. ADR-018's accepted 2026-09-06 revision requires a reviewed disposition for every enabled pair, reports recall as undefined where no labeled positive exists, and retains the global floors and explicit revisit triggers. It does not extend the sample merely to obtain a positive.
+**Corpus and evaluation harness.** Complete. `corpus/announcements.json` holds 64 labeled announcements, 34 of them negative examples, with 43 expected positive matches. `src/aws_public_change_feed/evaluation.py` reports precision and recall per service and risk type. Edited announcements, overlapping feeds, missing publication dates, and deterministic replay are covered by tests. `corpus/thresholds.json` sets global floors only, and the harness already supports per-pair overrides. Four of the ten pairs with any positive carry only one or two true positives, too few to justify those overrides. ADR-018's accepted 2026-09-06 revision requires a reviewed disposition for every enabled pair, reports recall as undefined where no labeled positive exists, and retains the global floors and explicit revisit triggers. It does not extend the sample merely to obtain a positive.
 
 The repository owner selected the current 4-feed, 3-service, 4-risk-rule policy unchanged for production preflight on 2026-09-01. The [production policy evidence](evidence/production-policy.md) expands the review to all 12 configured service and risk-type pairs: 6 have no historical positive, 4 have one, and the remaining 2 have two and seven. Those limits remain explicit, the global floors still govern promotion, and L-43 accepted them within the passing M3 result. The owner accepted a [2026-10-05 revision](evidence/production-policy.md#accepted-2026-10-05-revision) on 2026-10-06. It labels ten unlabeled live matches, six true and four false, and removes the three literals behind the false positives: the `Lambda function` alias, the hyphenated `end-of-support` term, and the plural `engine versions`. The owner counted minor engine releases as version updates. The October policy detected 3 of 8 RDS version updates. Five pairs then had no historical positive, three had one, and four had two, three, five, and ten.
 
@@ -112,9 +113,11 @@ function state events and Oracle patching. A
 [follow-up proposal](evidence/production-policy.md#proposed-2026-11-28-removal-of-generic-version-terms)
 removes the two terms behind those alerts. It detects all five historical
 version updates on the original 57 items (5/8 including synthetic cases).
-Adding the four screened announcements to the corpus gives 6/9 RDS version
-updates and 38 true positives across all pairs, with zero false positives and
-three synthetic misses. On November 28 the active dev pointer
+Adding the four screened announcements produced 6/9 RDS version updates and
+38/41 expected pairs on the 61-item replay. The [subsequent corpus
+review](evidence/production-policy.md#proposed-2026-11-28-corpus-revision)
+added two security bulletins and an Oracle maintenance hard negative. The
+version score remains 6/9. On November 28 the active dev pointer
 still referenced the September policy. Delivery preflight compares the active
 configuration with the policy supplied through `--config`.
 

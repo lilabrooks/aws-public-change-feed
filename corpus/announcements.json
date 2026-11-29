@@ -450,10 +450,10 @@
       "provenance": "synthetic",
       "category": "hard-negative",
       "canonical_url": "https://corpus.invalid/synthetic/negative-excluded-term",
-      "title": "Amazon RDS engine version now available in additional Regions",
-      "summary": "A new engine version is now available in more AWS Regions. Existing instances are unaffected.",
+      "title": "Amazon RDS cumulative update now available in additional Regions",
+      "summary": "The same cumulative update is now available in more AWS Regions. Existing instances are unaffected.",
       "expected_matches": [],
-      "notes": "The version rule excludes 'now available in', which is regional-availability news rather than a required action."
+      "notes": "The regional expansion includes the version term 'cumulative update'. The 'now available in' exclusion suppresses that match."
     },
     {
       "id": "syn-negative-risk-only",
@@ -480,10 +480,10 @@
       "provenance": "synthetic",
       "category": "hard-negative",
       "canonical_url": "https://corpus.invalid/synthetic/negative-substring-boundary",
-      "title": "Lambdas in functional programming: a breaking change in our tutorial series",
-      "summary": "This article discusses lambdas as a language construct and includes a breaking change to the sample repository layout.",
+      "title": "A breaking change in the AWS Lambdas tutorial series",
+      "summary": "The tutorial maintainers moved the sample repository. This breaking change affects its examples.",
       "expected_matches": [],
-      "notes": "'Lambdas' must not satisfy the 'AWS Lambda' alias through a substring."
+      "notes": "The tutorial name contains 'AWS Lambda' inside the plural 'AWS Lambdas'. The change affects the tutorial's examples."
     },
     {
       "id": "aws-aurora-postgresql-minor-cve-fixes",
@@ -578,7 +578,7 @@
           "risk_type": "service-version-update"
         }
       ],
-      "notes": "Hyphenated risk term and the Aurora alias, which maps to the rds service. The service-version-update expectation is a known recall gap: the configured term is 'engine version' and this text uses the plural 'engine versions', which phrase-boundary matching does not cover."
+      "notes": "The Aurora alias and hyphenated 'end-of-life' term identify the end-of-support pair. The expected version-update pair remains a known miss after removal of both 'engine version' and 'engine versions'."
     },
     {
       "id": "syn-security-guidance",
@@ -803,6 +803,49 @@
       "summary": "Amazon Relational Database Service (Amazon RDS) for Oracle now supports Replica First Patching, which reduces downtime during minor version upgrades. Replica First Patching is available for Enterprise Edition DB instances. With Replica First Patching, you apply a minor version upgrade to a replica in the same AWS Region first while your primary DB instance continues to serve traffic, and then switch over to the replica when you're ready to complete the upgrade. If the replica is in read-only mode, you can validate the new minor engine version with your read traffic. Replica First Patching helps you keep mission-critical Oracle workloads current on minor versions with less disruption. You choose when to switch over within the switchover window, for example during a low-traffic period. If you don't switch over within the window, Amazon RDS rolls back the replica to its original minor engine version. After the switchover, Amazon RDS completes the upgrade on the new primary DB instance. Amazon RDS then upgrades your other replicas, including your former primary DB instance, to the same minor engine version. We recommend that you connect your applications through the Primary Endpoint when you use Replica First Patching. The Primary Endpoint is a DNS name that resolves to the current primary DB instance, so your applications reach the new primary DB instance after the switchover without connection string changes. Replica First Patching is available at no additional charge in all commercial AWS Regions where Amazon RDS for Oracle is available. Standard pricing applies to the replica DB instance. To learn more, see Upgrading with Replica First Patching in the Amazon RDS User Guide.",
       "expected_matches": [],
       "notes": "Replica First Patching changes how operators roll out patches. It names no new Oracle release."
+    },
+    {
+      "id": "aws-bulletin-aurora-go-wrapper-dialect-detection",
+      "provenance": "historical",
+      "category": "security-guidance",
+      "canonical_url": "https://aws.amazon.com/security/security-bulletins/rss/2026-182-aws/",
+      "published_at": "2026-11-12T21:11:28Z",
+      "title": "CVE-2026-126793 - Privilege escalation in Aurora PostgreSQL dialect detection in AWS Advanced Go Wrapper",
+      "summary": "Bulletin ID: 2026-182-AWS Publication Date: 11/12/2026 13:00 PM PST Description: An untrusted search path issue in Aurora PostgreSQL dialect detection in the AWS Advanced Go Wrapper from release 2026-04-06 (awssql/v2.0.0) and before release 2026-07-29 (awssql/v2.0.3) could allow a remote authenticated user to escalate privileges to those of another database user, including a member of the rds_superuser role, via a crafted function that runs when that user connects to an Aurora PostgreSQL cluster through an affected version of the wrapper. Impacted versions: AWS Advanced Go Wrapper >=2026-04-06, <2026-07-29 Refer to the article for the most up-to-date and complete information.",
+      "expected_matches": [
+        {
+          "service_id": "rds",
+          "risk_type": "security"
+        }
+      ],
+      "notes": "The bulletin describes privilege escalation in the AWS Advanced Go Wrapper when it connects to Aurora PostgreSQL. The corpus also labels earlier Aurora client-wrapper bulletins as RDS security issues."
+    },
+    {
+      "id": "aws-bulletin-eks-private-ca-connector",
+      "provenance": "historical",
+      "category": "security-guidance",
+      "canonical_url": "https://aws.amazon.com/security/security-bulletins/rss/2026-187-aws/",
+      "published_at": "2026-11-17T20:11:26Z",
+      "title": "CVE-2026-130622 and CVE-2026-130623 - Incorrect authorization in credential loading and handling for namespace-scoped issuers in AWS Private CA Connector for Kubernetes (aws-privateca-issuer)",
+      "summary": "Bulletin ID: 2026-187-AWS Publication Date: 11/17/2026 12:00 PM PST Description: Incorrect authorization in the credential loading logic in AWS Private CA Connector for Kubernetes(aws-privateca-issuer) before 1.12.0 might allow an authenticated remote user with permission to create namespace-scoped issuers to obtain certificates, including subordinate CA certificates, signed by another namespace's AWS Private CA with that namespace's stored AWS credentials, via a namespace-scoped issuer that references a credentials Secret in that namespace. Impacted versions: - aws-privateca-issuer before v1.12.0 - AWS Private CA Connector for Kubernetes EKS add-on before v1.12.0-eksbuild.1 Refer to the article for the most up-to-date and complete information.",
+      "expected_matches": [
+        {
+          "service_id": "eks",
+          "risk_type": "security"
+        }
+      ],
+      "notes": "The bulletin identifies affected versions of the AWS Private CA Connector for Kubernetes EKS add-on. The corpus also labels the EKS Network Policy Agent bulletin for its affected add-on."
+    },
+    {
+      "id": "aws-rds-oracle-automatic-minor-upgrade-downtime",
+      "provenance": "historical",
+      "category": "hard-negative",
+      "canonical_url": "https://aws.amazon.com/about-aws/whats-new/2026/11/rds-oracle-reduces-maintenance-downtime-for-amvu-scheduled-upgrades/",
+      "published_at": "2026-11-13T08:00:00Z",
+      "title": "Amazon RDS for Oracle reduces downtime for automatic minor version upgrades and scheduled maintenance",
+      "summary": "Amazon Relational Database Service (Amazon RDS) for Oracle now reduces downtime for automatic minor version upgrades, as well as minor version upgrades and operating system updates scheduled for your maintenance window. Shorter maintenance makes it easier to stay current on the latest Oracle minor versions and operating system updates with less disruption to your applications. If you turned on automatic minor version upgrade, your DB instances benefit automatically. To apply these upgrades and updates, RDS has to set up new resources as part of the maintenance. Previously, RDS set up these resources after the maintenance started, which made your downtime longer. Now, RDS prepares them up to 30 minutes before your maintenance window, while your DB instance keeps serving your workload. When the maintenance window opens, your DB instance is offline for less time because resources required for the maintenance are already prepared. This applies to both Enterprise Edition and Standard Edition 2 DB instances. The preparation never blocks or delays your own operations, and your DB instance stays available while RDS prepares. If a change that you make conflicts with the preparation, RDS rolls back the staged resources, and your change goes ahead. If the preparation can't finish, RDS still applies the maintenance in your window, without the preparation. New RDS events tell you when the preparation starts, when it finishes, and when it can't finish. RDS for Oracle will continue to introduce improvements that further reduce maintenance downtime. This capability is available at no additional cost in all commercial AWS Regions and the AWS GovCloud (US) Regions where Amazon RDS for Oracle is available. To learn more, see Maintenance preparation , Amazon RDS event categories and event messages , and Maintaining a DB instance in the Amazon RDS User Guide.",
+      "expected_matches": [],
+      "notes": "RDS prepares resources before the maintenance window to shorten downtime for existing upgrades. This changes the patching procedure."
     }
   ]
 }

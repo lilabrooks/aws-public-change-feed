@@ -287,12 +287,75 @@ class CommittedCorpusTests(unittest.TestCase):
         current_baseline = (
             f"The current baseline is that {sum(length > 300 for length in lengths)} of {len(lengths)} labeled "
             f"corpus summaries exceed 300 characters, compared with {sum(length > 1_200 for length in lengths)} "
-            f"at the former 1,200-character cap; the normalized median is "
-            f"{int(statistics.median(lengths)):,} and the maximum is {max(lengths):,}."
+            f"at the former 1,200-character cap. The normalized median is "
+            f"{statistics.median(lengths):,g} and the maximum is {max(lengths):,}."
         )
         decision = (ROOT / "docs/adr/015-slack-rendering-rate-control-and-retry.md").read_text(encoding="utf-8")
 
         self.assertIn(current_baseline, " ".join(decision.split()))
+
+    def test_november_security_bulletins_keep_their_captured_text_and_reviewed_labels(self):
+        entries = {entry.id: entry for entry in load_corpus(CORPUS_PATH)}
+        # Digests of the runtime-normalized title, NUL, and summary from the November 29 (UTC) RSS capture.
+        for item_id, bulletin, service, digest in (
+            (
+                "aws-bulletin-aurora-go-wrapper-dialect-detection",
+                "2026-182-aws",
+                "rds",
+                "dc8051550d3bd7e0d8cf701cada72d4b433b9d90a31b41589a3b37c38796505c",
+            ),
+            (
+                "aws-bulletin-eks-private-ca-connector",
+                "2026-187-aws",
+                "eks",
+                "abc0d4756badc716466b84bda7b23da0a1e98a6ad47ae645c2fdccf0374fd4a3",
+            ),
+        ):
+            with self.subTest(bulletin=bulletin):
+                entry = entries[item_id]
+                self.assertEqual(
+                    entry.canonical_url, f"https://aws.amazon.com/security/security-bulletins/rss/{bulletin}/"
+                )
+                self.assertEqual(entry.provenance, "historical")
+                self.assertEqual(entry.category, "security-guidance")
+                self.assertEqual(entry.expected_pairs, {(service, "security")})
+                self.assertEqual(hashlib.sha256(f"{entry.title}\0{entry.summary}".encode()).hexdigest(), digest)
+
+    def test_oracle_maintenance_hard_negative_uses_the_archived_rss_fixture(self):
+        fixtures = json.loads((ROOT / "tests/fixtures/rds_minor_versions.json").read_text(encoding="utf-8"))
+        fixture = fixtures["2026-11-13-oracle-maintenance"]
+        entry = next(i for i in load_corpus(CORPUS_PATH) if i.id == "aws-rds-oracle-automatic-minor-upgrade-downtime")
+        self.assertEqual(
+            (entry.canonical_url, entry.title, entry.summary),
+            (fixture["source_url"], fixture["title"], fixture["summary"]),
+        )
+        self.assertEqual(entry.provenance, "historical")
+        self.assertEqual(entry.category, "hard-negative")
+        self.assertEqual(entry.expected_matches, ())
+
+    def test_synthetic_hard_negatives_exercise_the_region_exclusion_and_alias_boundary(self):
+        configuration = yaml.safe_load((ROOT / harness.DEFAULT_CONFIG_PATH).read_text(encoding="utf-8"))
+        services = load_services(configuration)
+        rules = load_risk_rules(configuration)
+        entries = {entry.id: entry for entry in load_corpus(CORPUS_PATH)}
+        regional = entries["syn-negative-excluded-term"]
+        tutorial = entries["syn-negative-substring-boundary"]
+        for entry in (regional, tutorial):
+            with self.subTest(item=entry.id):
+                self.assertEqual(entry.expected_matches, ())
+                self.assertEqual(match_announcement(entry.announcement, services, rules), ())
+
+        version_rule = next(rule for rule in rules if rule.risk_type == "service-version-update")
+        no_region_exclusion = replace(
+            version_rule, none_terms=tuple(t for t in version_rule.none_terms if t != "now available in")
+        )
+        regional_matches = match_announcement(regional.announcement, services, [no_region_exclusion])
+        self.assertEqual([match.pair for match in regional_matches], [("rds", "service-version-update")])
+
+        self.assertIn("aws lambda", tutorial.title.casefold())
+        whole_alias = replace(tutorial.announcement, title=tutorial.title.replace("AWS Lambdas", "AWS Lambda"))
+        tutorial_matches = match_announcement(whole_alias, services, rules)
+        self.assertEqual([match.pair for match in tutorial_matches], [("lambda", "breaking-change")])
 
     def test_corpus_covers_the_categories_chapter_04_requires(self):
         categories = {entry.category for entry in load_corpus(CORPUS_PATH)}
