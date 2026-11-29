@@ -3,7 +3,9 @@
 Owner decision: Accepted on 2026-09-01. The owner accepted a matcher revision
 on 2026-10-06; see [Accepted 2026-10-05 revision](#accepted-2026-10-05-revision).
 The [2026-11-28 proposal](#proposed-2026-11-28-revision) adds three phrases
-for minor releases and awaits owner review.
+for minor releases. A [follow-up proposal](#proposed-2026-11-28-removal-of-generic-version-terms)
+removes two generic terms and labels the four November screen matches. Both
+proposals await owner review.
 
 ## Decision
 
@@ -301,7 +303,7 @@ terms on four corpus items and two feed items. It also misclassifies the
 November 13 Oracle downtime fixture.
 
 The [November regression fixtures](../../tests/fixtures/rds_minor_versions.json)
-sit outside the scored corpus. The November 26 case uses the complete
+came from outside this 57-item replay. The November 26 case uses the complete
 runtime-normalized RSS title and summary. The November 10 PostgreSQL Extended
 Support and November 13 Oracle downtime fixtures use the complete titles and
 summaries from the [November 14 archived What’s New feed](https://web.archive.org/web/20261114134455id_/https://aws.amazon.com/about-aws/whats-new/recent/feed/).
@@ -324,7 +326,6 @@ rates use the complete corpus, including synthetic items.
 | `corpus/announcements.json` | `2fbef37cba1c0eaace88ca1e5aabebf6e88c50d7e3862d890ef07b908db56e0e` |
 | `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
 
-<!-- production-policy-pairs:start -->
 | Service and risk type | Historical positives | Synthetic positives | Precision | Recall |
 | --- | ---: | ---: | ---: | ---: |
 | `eks/breaking-change` | 0 | 0 | undefined | undefined |
@@ -339,6 +340,90 @@ rates use the complete corpus, including synthetic items.
 | `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
 | `rds/security` | 10 | 0 | 1.000 | 1.000 |
 | `rds/service-version-update` | 5 | 3 | 1.000 | 0.875 |
+
+## Proposed 2026-11-28 removal of `new version`
+
+The first follow-up removed only `new version`. On the 57 items it scored
+38 TP, 0 FP and 1 FN. The recorded 22:33 UTC run of `scripts/screen_feeds.py`,
+the command behind `make screen-feeds`, fetched 100, 20, 31 and 20 items.
+It reported three unlabeled announcements: PostgreSQL 18.7, Aurora 384 ACUs
+and Oracle Replica First Patching. The latter two matched `engine version`.
+The [revised follow-up below](#proposed-2026-11-28-removal-of-generic-version-terms)
+addresses them as well.
+
+## Proposed 2026-11-28 removal of generic version terms
+
+Remove `new version` and `engine version` from the shared version-update rule.
+In the Lambda announcement, “once a new version becomes active” refers to a
+customer’s function. The Aurora announcement names an engine prerequisite for
+384 ACUs. Oracle describes testing a patch on a replica. These are three
+distinct uses of version wording in announcements about other changes.
+
+Neither term identified a historical version update on the original corpus.
+The two matches lost by removing `engine version` are `syn-edit-revision` and
+`syn-rds-end-of-support`. Both keep their `rds/end-of-support` label. This
+follows the [October decision](#accepted-2026-10-05-revision) to remove a
+generic term with historical false positives despite synthetic coverage.
+The plural `new versions` had zero matches in the corpus and the four-feed screen.
+
+### Same inputs across policies
+
+The fixed 57-item replay preserves the 3/8 to 7/8 comparison for the three
+minor-release phrases. Removing both generic terms detects all five historical
+RDS version updates on those same items (5/8 overall). On the 100-item What’s
+New capture, only the November 26 PostgreSQL release matches. It earns both
+`rds/security` and `rds/service-version-update`. The other 71 feed items
+produce zero matches under all four policies.
+
+| Policy | Version updates on 57 | URLs / pairs on What’s New | False pairs on What’s New | TP / FP / FN on 61 | Precision / recall on 61 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| October | 3/8 | 4 / 4 | 3 | 35 / 3 / 6 | 0.921 / 0.854 |
+| Three minor-release phrases | 7/8 | 4 / 5 | 3 | 40 / 3 / 1 | 0.930 / 0.976 |
+| Also remove `new version` | 7/8 | 3 / 4 | 2 | 40 / 2 / 1 | 0.952 / 0.976 |
+| Remove both generic terms | 5/8 | 1 / 2 | 0 | 38 / 0 / 3 | 1.000 / 0.927 |
+
+The 61-item corpus includes the four announcements that the October and
+three-phrase policies matched on this feed. It stores their complete
+runtime-normalized titles and summaries. The release has both RDS labels.
+The three hard negatives each have a regression for the specific version pair
+that fired. Reintroducing `new version` fails the Lambda case. Reintroducing
+`engine version` fails the Aurora and Oracle cases.
+
+A scratch alternative required an engine-version mention plus configured
+end-of-support wording. Allowing singular and plural mentions recovered all
+three synthetic misses, scoring 8/8 on the original items with the same two
+correct feed pairs. It added zero historical matches. The current config
+supports one rule per risk type. Expressing that condition alongside the
+independent release terms would require a change to that contract.
+
+### Proposed inputs and pair results
+
+`make evaluate-corpus` scores 61 items (46 historical and 15 synthetic).
+The global floors are 0.950 precision and 0.800 recall. Six historical RDS
+version updates match, including November 26. Overall RDS version-update
+recall is 6/9. This policy retains all 12 service/risk pairs.
+
+| Input | SHA-256 |
+| --- | --- |
+| `config/dev.yaml` | `e7ad8ea5340117e85159542820f5d361b5e8bfd4c2c55e96068522c73eb01f56` |
+| `corpus/announcements.json` | `be87967134a95e30c284991d9ba16c45a21b3ce5343ba05ea290543a7d16bbd5` |
+| `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
+
+<!-- production-policy-pairs:start -->
+| Service and risk type | Historical positives | Synthetic positives | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: |
+| `eks/breaking-change` | 0 | 0 | undefined | undefined |
+| `eks/end-of-support` | 0 | 3 | 1.000 | 1.000 |
+| `eks/security` | 3 | 0 | 1.000 | 1.000 |
+| `eks/service-version-update` | 2 | 3 | 1.000 | 1.000 |
+| `lambda/breaking-change` | 0 | 2 | 1.000 | 1.000 |
+| `lambda/end-of-support` | 1 | 0 | 1.000 | 1.000 |
+| `lambda/security` | 1 | 1 | 1.000 | 1.000 |
+| `lambda/service-version-update` | 1 | 0 | 1.000 | 1.000 |
+| `rds/breaking-change` | 0 | 0 | undefined | undefined |
+| `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
+| `rds/security` | 11 | 0 | 1.000 | 1.000 |
+| `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
 <!-- production-policy-pairs:end -->
 
 References verified: 2026-11-28.

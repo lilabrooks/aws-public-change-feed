@@ -114,14 +114,12 @@ risk_rules:
       - summary
     match:
       any:
-        - new version
         - new versions
         - version update
         - runtime update
         - runtime updates
         - managed runtime
         - managed runtimes
-        - engine version
         - latest minor versions
         - newer minor versions
         - Extended Support minor versions

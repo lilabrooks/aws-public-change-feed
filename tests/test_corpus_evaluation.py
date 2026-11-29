@@ -322,7 +322,7 @@ class CommittedCorpusTests(unittest.TestCase):
     def test_reviewed_false_positives_stay_unmatched_under_the_dev_policy(self):
         # Each item is the regression case for one literal the 2026-10-05
         # revision changed. The global floors tolerate a one-item regression
-        # (restoring the alias alone scores 0.972), so these are pinned by name.
+        # under the approved thresholds, so these are pinned by name.
         # Every other label stays under the floors, as ADR-018 decides.
         regression_cases = {
             "aws-bulletin-connect-salesforce-lambda": "removed alias 'Lambda function'",
