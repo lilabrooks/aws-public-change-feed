@@ -761,7 +761,7 @@ References verified: 2026-09-07.
 - [EventBridge target permissions](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html)
 - [EventBridge PutRule and tag authorization](https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_PutRule.html)
 - [EventBridge actions and request-tag condition keys](https://docs.aws.amazon.com/service-authorization/latest/reference/list_events.html)
-- [Pinned provider rule-update implementation](https://github.com/hashicorp/terraform-provider-aws/blob/v6.58.0/internal/service/events/rule.go)
+- [Pinned provider rule-update implementation](https://raw.githubusercontent.com/hashicorp/terraform-provider-aws/v6.58.0/internal/service/events/rule.go)
 - [Step Functions events](https://docs.aws.amazon.com/step-functions/latest/dg/eventbridge-integration.html)
 - [Execution-history retention](https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html)
 - [Incomplete multipart lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpu-abort-incomplete-mpu-lifecycle-config.html)
