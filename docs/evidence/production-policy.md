@@ -9,8 +9,9 @@ requests #228 and #229 merged into `main` on November 28. A dev readback at
 20:42 EST that evening confirmed the merged configuration. [Dev promotion record](#dev-policy-promotion)
 The [November 28 corpus review](#proposed-2026-11-28-corpus-revision)
 measured the merged November configuration against three additional historical
-announcements. The [security bulletin alias proposal](#proposed-2026-11-28-security-bulletin-aliases)
-replays two service names on that corpus and the same feed capture.
+announcements. PR #232 merged the two aliases evaluated on that corpus and
+the same feed capture. The latest replay counts the pgactive bulletin as a
+historical RDS security miss. [Alias comparison](#proposed-2026-11-28-security-bulletin-aliases) · [pgactive label and results](#proposed-2026-11-28-pgactive-corpus-label)
 
 ## Decision
 
@@ -581,9 +582,9 @@ false `eks/security` alert on the Envoy launch, which discusses proxy patching
 and Kubernetes integration. `PostgreSQL` produced an unlabeled `rds/security`
 pair on the pgactive bulletin. RDS release notes list pgactive 2.1.7 for
 PostgreSQL 17.8, within the upstream bulletin's affected range. The patch
-status of the managed build is unverified. If the owner labels pgactive as
-potentially relevant to RDS, both baseline and proposal miss that feed pair.
-The 64-item corpus excludes this bulletin.
+status of the managed build is unverified. The 64-item corpus excluded this
+bulletin. The [subsequent label decision](#proposed-2026-11-28-pgactive-corpus-label)
+records it as a miss for both policies.
 [AWS bulletin 2026-198-AWS](https://aws.amazon.com/security/security-bulletins/2026-198-aws/) · [RDS for PostgreSQL release notes](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-versions.html)
 
 `make evaluate-corpus` scored the proposed policy at 1.000 precision and
@@ -611,6 +612,56 @@ synthetic RDS version updates. This policy retains all 12 service/risk pairs.
 | `rds/breaking-change` | 0 | 0 | undefined | undefined |
 | `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
 | `rds/security` | 12 | 0 | 1.000 | 1.000 |
+| `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
+<!-- production-policy-pairs:end -->
+
+## Proposed 2026-11-28 pgactive corpus label
+
+For issue #231, the owner retained the `Aurora PostgreSQL` and `EKS add-on`
+aliases merged in #232 and labeled bulletin 2026-198-AWS a historical
+`rds/security` case. RDS for PostgreSQL 17.8 included pgactive 2.1.7.
+The bulletin covers upstream versions from 2.1.0 up to, but excluding,
+2.1.10. This makes it potentially relevant to RDS users who enabled the
+extension. The managed build's patch status is unverified.
+[AWS bulletin](https://aws.amazon.com/security/security-bulletins/2026-198-aws/) · [RDS release notes](https://docs.aws.amazon.com/AmazonRDS/latest/PostgreSQLReleaseNotes/postgresql-versions.html)
+
+The fixture takes its URL, publication time, title and summary from the
+November 28 four-feed capture replayed through `FeedWatcher`. The captured
+text contains `CVE` and no configured RDS alias. Prefixing the title with
+`Amazon RDS` in a diagnostic replay made the security rule fire under both
+the last recorded dev policy and the merged policy. On the original 171 feed
+items the merged aliases still added exactly the Go Wrapper and Private CA
+Connector bulletin matches and lost none.
+[Capture hashes](#proposed-2026-11-28-corpus-revision) · [Alias comparison](#proposed-2026-11-28-security-bulletin-aliases)
+
+The corpus now has 65 items (50 historical and 15 synthetic) with 44 expected
+pairs. The last recorded dev policy scored 38 true positives, zero false
+positives and six misses on these items (recall 0.864). The merged policy
+scored 40 true positives, zero false positives and four misses (precision
+1.000, recall 0.909), above the global floors of 0.950 and 0.800. It caught
+12 of 13 expected `rds/security` matches. The other three misses are synthetic
+RDS version updates. This policy retains all 12 service/risk pairs.
+
+| Input | SHA-256 |
+| --- | --- |
+| `config/dev.yaml` | `378ad693c7f11faf78286dec8268ca5499afc8a557f06bf62cf2dfc1b8f65444` |
+| `corpus/announcements.json` | `9d684eb26f786993f94305cda8e487ae7be3f46fda0c08f9c54a45662a80a4ef` |
+| `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
+
+<!-- production-policy-pairs:start -->
+| Service and risk type | Historical positives | Synthetic positives | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: |
+| `eks/breaking-change` | 0 | 0 | undefined | undefined |
+| `eks/end-of-support` | 0 | 3 | 1.000 | 1.000 |
+| `eks/security` | 4 | 0 | 1.000 | 1.000 |
+| `eks/service-version-update` | 2 | 3 | 1.000 | 1.000 |
+| `lambda/breaking-change` | 0 | 2 | 1.000 | 1.000 |
+| `lambda/end-of-support` | 1 | 0 | 1.000 | 1.000 |
+| `lambda/security` | 1 | 1 | 1.000 | 1.000 |
+| `lambda/service-version-update` | 1 | 0 | 1.000 | 1.000 |
+| `rds/breaking-change` | 0 | 0 | undefined | undefined |
+| `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
+| `rds/security` | 13 | 0 | 1.000 | 0.923 |
 | `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
 <!-- production-policy-pairs:end -->
 

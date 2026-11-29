@@ -334,6 +334,17 @@ class CommittedCorpusTests(unittest.TestCase):
                 self.assertIn(alias, matches[0].matched_aliases)
                 self.assertIn("CVE", matches[0].matched_terms)
 
+    def test_pgactive_bulletin_keeps_its_captured_text_and_reviewed_label(self):
+        entry = next(item for item in load_corpus(CORPUS_PATH) if item.id == "aws-bulletin-pgactive")
+        self.assertEqual(entry.provenance, "historical")
+        self.assertEqual(entry.category, "security-guidance")
+        self.assertEqual(entry.expected_pairs, {("rds", "security")})
+        self.assertEqual(entry.canonical_url, "https://aws.amazon.com/security/security-bulletins/rss/2026-198-aws/")
+        self.assertEqual(
+            hashlib.sha256(f"{entry.title}\0{entry.summary}".encode()).hexdigest(),
+            "6768d01c34acf2e7effbf6a90cbc87b78797d41fa33c0771f69d9fc4f080d80f",
+        )
+
     def test_component_bulletins_without_full_service_aliases_stay_unmatched(self):
         configuration = yaml.safe_load((ROOT / harness.DEFAULT_CONFIG_PATH).read_text(encoding="utf-8"))
         services, rules = load_services(configuration), load_risk_rules(configuration)

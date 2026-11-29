@@ -846,6 +846,22 @@
       "summary": "Amazon Relational Database Service (Amazon RDS) for Oracle now reduces downtime for automatic minor version upgrades, as well as minor version upgrades and operating system updates scheduled for your maintenance window. Shorter maintenance makes it easier to stay current on the latest Oracle minor versions and operating system updates with less disruption to your applications. If you turned on automatic minor version upgrade, your DB instances benefit automatically. To apply these upgrades and updates, RDS has to set up new resources as part of the maintenance. Previously, RDS set up these resources after the maintenance started, which made your downtime longer. Now, RDS prepares them up to 30 minutes before your maintenance window, while your DB instance keeps serving your workload. When the maintenance window opens, your DB instance is offline for less time because resources required for the maintenance are already prepared. This applies to both Enterprise Edition and Standard Edition 2 DB instances. The preparation never blocks or delays your own operations, and your DB instance stays available while RDS prepares. If a change that you make conflicts with the preparation, RDS rolls back the staged resources, and your change goes ahead. If the preparation can't finish, RDS still applies the maintenance in your window, without the preparation. New RDS events tell you when the preparation starts, when it finishes, and when it can't finish. RDS for Oracle will continue to introduce improvements that further reduce maintenance downtime. This capability is available at no additional cost in all commercial AWS Regions and the AWS GovCloud (US) Regions where Amazon RDS for Oracle is available. To learn more, see Maintenance preparation , Amazon RDS event categories and event messages , and Maintaining a DB instance in the Amazon RDS User Guide.",
       "expected_matches": [],
       "notes": "RDS prepares resources before the maintenance window to shorten downtime for existing upgrades. This changes the patching procedure."
+    },
+    {
+      "id": "aws-bulletin-pgactive",
+      "provenance": "historical",
+      "category": "security-guidance",
+      "canonical_url": "https://aws.amazon.com/security/security-bulletins/rss/2026-198-aws/",
+      "title": "CVE-2026-134068 - Stack-based buffer overflow in replication origin name parsing in AWS pgactive",
+      "summary": "Bulletin ID: 2026-198-AWS Publication Date: 11/24/2026 10:00 AM PST Description: pgactive is an open source PostgreSQL extension from AWS that provides active-active replication between PostgreSQL databases. We identified CVE-2026-134068, an issue in the replication origin name parsing component of pgactive. Under certain circumstances, an authenticated database user with specific privileges might be able to execute arbitrary operating system commands as the database operating system user. Impacted versions: >= 2.1.0 AND < 2.1.10 Refer to the article for the most up-to-date and complete information.",
+      "published_at": "2026-11-24T18:09:02Z",
+      "expected_matches": [
+        {
+          "service_id": "rds",
+          "risk_type": "security"
+        }
+      ],
+      "notes": "RDS for PostgreSQL 17.8 included pgactive 2.1.7, within the affected upstream range. The bulletin is potentially relevant to RDS users of the extension. The patch status of the managed build is unverified. The policy merged in #232 misses this bulletin because its feed text contains no configured RDS alias."
     }
   ]
 }
