@@ -92,6 +92,8 @@ M4's live evidence passed; GitHub issues and milestones hold its closure state.
 unperformed notification qualification before unattended use, outside M4.
 Per-use checks remain required, retained resources can still incur charges,
 and this result does not widen the M3 production-readiness boundary.
+The owner has deferred encryption at rest for operations SNS messages in dev
+and isolated preflight. [Scope and review triggers](architecture/specification/05-security-and-operations.md#operations-sns-topic-encryption)
 
 **Offline maintenance readiness.**
 [M5](https://github.com/lilabrooks/aws-public-change-feed/milestone/6) is

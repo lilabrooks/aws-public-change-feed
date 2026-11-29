@@ -148,6 +148,29 @@ Application controls remain mandatory even with network controls:
 
 Customer-managed keys require exact grants for each service and role. Key policies and IAM policies are both validated.
 
+### Operations SNS topic encryption
+
+On November 29, 2026, the owner accepted a limitation for the dev
+`apcf-operations` and isolated `apcf-preflight-operations` topics. Terraform
+omits SNS server-side encryption on both. Under this configuration, alarm
+details and failure messages lack topic-level encryption while SNS stores
+them. Live-control messages include a status, a build or execution ID, and
+recovery instructions.
+
+The owner deferred encryption for these operational messages because adding a
+key changes the permissions behind the existing email alerts. Revisit before
+adding sensitive content to a notification, before qualifying unattended live
+windows, or if a deployment policy requires encryption at rest.
+
+CloudWatch alarms need a customer-managed key to publish to an encrypted SNS
+topic. A future change must review key access for CloudWatch, the EventBridge
+target role for build and workflow failures, and the Step Functions role that
+publishes after cleanup retries are exhausted. Verify alarm receipt through
+the [operations runbook](../../runbooks/operations.md#alarm-delivery-failure)
+and reassess affected live-control receipts under [#205](https://github.com/lilabrooks/aws-public-change-feed/issues/205).
+SNS decrypts the body before email delivery. Subjects and delivered email fall
+outside topic encryption. [SNS key permissions](https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html) · [Encryption scope](https://docs.aws.amazon.com/sns/latest/dg/sns-server-side-encryption.html) · [Hardening decisions in #217](https://github.com/lilabrooks/aws-public-change-feed/issues/217)
+
 ## Stored credential representation
 
 Both `secret_store` values are supported, and the runtime reads the exact

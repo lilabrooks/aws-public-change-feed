@@ -677,7 +677,7 @@ At 23:03:34 EST (04:03:34 UTC on November 29), the operator reread the
 active pointer and the exact S3 versions it named. The config matched
 `config/dev.yaml` at `f950829` byte for byte. Its SHA-256 was
 `378ad693c7f11faf78286dec8268ca5499afc8a557f06bf62cf2dfc1b8f65444`.
-The inventory bytes matched the previous release. [Config at the promoted commit](https://github.com/lilabrooks/aws-public-change-feed/blob/f950829b07a5608de3296643420827bc1c1907d8/config/dev.yaml)
+The inventory bytes matched the previous release. [Config at the promoted commit](https://raw.githubusercontent.com/lilabrooks/aws-public-change-feed/f950829b07a5608de3296643420827bc1c1907d8/config/dev.yaml)
 
 During preview, the plan set the pointer’s `promoted_at` field to
 `2026-11-29T04:02:11Z` (23:02:11 EST). The operator checked the watcher

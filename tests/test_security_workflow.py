@@ -138,7 +138,8 @@ class SecurityWorkflowTests(unittest.TestCase):
                 "accepted_managed_encryption": 27,
                 "isolated_preflight_pitr_default": 2,
                 "scoped_test_identity": 1,
-                "unresolved_hardening": 8,
+                "operations_sns_topic_encryption": 2,
+                "unresolved_hardening": 6,
             },
         )
         self.assertEqual(sum(item["finding_count"] for item in baseline["classifications"]), 38)
@@ -169,7 +170,8 @@ class SecurityWorkflowTests(unittest.TestCase):
             ),
             "isolated_preflight_pitr_default": ("accepted_by_architecture", {"AWS-0024"}),
             "scoped_test_identity": ("accepted_test_boundary", {"AWS-0143"}),
-            "unresolved_hardening": ("open", {"AWS-0024", "AWS-0089", "AWS-0095"}),
+            "operations_sns_topic_encryption": ("accepted_limitation", {"AWS-0095"}),
+            "unresolved_hardening": ("open", {"AWS-0024", "AWS-0089"}),
         }
         for classification in baseline["classifications"]:
             name = classification["class"]
@@ -183,6 +185,18 @@ class SecurityWorkflowTests(unittest.TestCase):
 
     def test_terraform_baseline_occurrences_use_scanned_sources(self) -> None:
         _, root_paths, findings, _ = comparator.load_baseline(BASELINE_PATH)
+        sns_occurrences = {
+            (scan_root, severity, path): count
+            for (scan_root, rule_id, severity, path), count in findings.items()
+            if rule_id == "AWS-0095"
+        }
+        self.assertEqual(
+            sns_occurrences,
+            {
+                ("central", "HIGH", "infra/central/sns.tf"): 1,
+                ("preflight", "HIGH", "infra/central/sns.tf"): 1,
+            },
+        )
         scanned_sources = {
             name: {path.relative_to(ROOT).as_posix() for path in (ROOT / root_path).glob("*.tf")}
             for name, root_path in root_paths.items()

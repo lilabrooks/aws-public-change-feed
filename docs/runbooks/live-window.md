@@ -588,6 +588,11 @@ topic. Confirm its email subscription before use. A build alert is an early
 warning: cleanup retries may still succeed. Use `make live-status` to distinguish
 test failure, evidence failure, and unconfirmed parking.
 
+The dev Terraform configuration omits SNS encryption at rest for notification bodies. Keep
+execution inputs, environment values, and error payloads out of alerts. Before
+expanding the payload or qualifying unattended use, review the
+[accepted encryption limitation](../architecture/specification/05-security-and-operations.md#operations-sns-topic-encryption).
+
 Exhausted cleanup also attempts a direct SNS publish with a 30-second task
 timeout before failing. A publish failure cannot turn the execution green.
 Duplicate notifications are possible, and both routes depend on the same SNS
