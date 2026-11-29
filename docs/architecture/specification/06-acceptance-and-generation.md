@@ -145,6 +145,9 @@ and are not reported as passing.
   exception to preflight, and check occurrence paths against each root's source
   files, including preflight's central module. The security job and its steps
   must remain unconditional and may not tolerate errors.
+  While the [operations SNS topic limitation](05-security-and-operations.md#operations-sns-topic-encryption)
+  applies, retain one HIGH `AWS-0095` finding for `infra/central/sns.tf` in
+  each of the central and preflight scans.
   Open hardening findings remain explicit. Source scans do not
   establish applied IAM permissions, encryption, recovery, or lifecycle state.
 
