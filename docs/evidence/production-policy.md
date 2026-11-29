@@ -11,7 +11,8 @@ The [November 28 corpus review](#proposed-2026-11-28-corpus-revision)
 measured the merged November configuration against three additional historical
 announcements. PR #232 merged the two aliases evaluated on that corpus and
 the same feed capture. The latest replay counts the pgactive bulletin as a
-historical RDS security miss. [Alias comparison](#proposed-2026-11-28-security-bulletin-aliases) · [pgactive label and results](#proposed-2026-11-28-pgactive-corpus-label)
+historical RDS security miss. Dev S3 later selected the config with both
+aliases. [Alias comparison](#proposed-2026-11-28-security-bulletin-aliases) · [pgactive label and results](#proposed-2026-11-28-pgactive-corpus-label) · [Dev S3 alias promotion](#dev-s3-alias-promotion)
 
 ## Decision
 
@@ -533,9 +534,9 @@ For issue #231, this proposal adds `Aurora PostgreSQL` to RDS and `EKS add-on` t
 The Go Wrapper bulletin names the affected database dialect. The Private CA
 Connector bulletin identifies an affected EKS add-on version in its summary.
 In each case the existing security rule supplies the independent `CVE` match.
-Issue #231 tracks the owner's decision on these aliases and the rationale.
-The November 28 dev promotion selected the baseline configuration.
-[Issue #231](https://github.com/lilabrooks/aws-public-change-feed/issues/231) · [Dev promotion](#dev-policy-promotion)
+Issue #231 tracked the owner's decision on these aliases. The 20:42 EST
+dev readback on November 28 still showed the baseline configuration.
+[Issue #231](https://github.com/lilabrooks/aws-public-change-feed/issues/231) · [Earlier dev promotion](#dev-policy-promotion)
 
 The baseline was `main` at `c5e7e2f`. Each trial used the same 64 labeled items
 and the same 171 feed items. We verified all four retained response hashes,
@@ -629,13 +630,13 @@ The fixture takes its URL, publication time, title and summary from the
 November 28 four-feed capture replayed through `FeedWatcher`. The captured
 text contains `CVE` and no configured RDS alias. Prefixing the title with
 `Amazon RDS` in a diagnostic replay made the security rule fire under both
-the last recorded dev policy and the merged policy. On the original 171 feed
+the policy active at 20:42 EST and the merged policy. On the original 171 feed
 items the merged aliases still added exactly the Go Wrapper and Private CA
 Connector bulletin matches and lost none.
 [Capture hashes](#proposed-2026-11-28-corpus-revision) · [Alias comparison](#proposed-2026-11-28-security-bulletin-aliases)
 
 The corpus now has 65 items (50 historical and 15 synthetic) with 44 expected
-pairs. The last recorded dev policy scored 38 true positives, zero false
+pairs. That earlier dev policy scored 38 true positives, zero false
 positives and six misses on these items (recall 0.864). The merged policy
 scored 40 true positives, zero false positives and four misses (precision
 1.000, recall 0.909), above the global floors of 0.950 and 0.800. It caught
@@ -664,5 +665,23 @@ RDS version updates. This policy retains all 12 service/risk pairs.
 | `rds/security` | 13 | 0 | 1.000 | 0.923 |
 | `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
 <!-- production-policy-pairs:end -->
+
+## Dev S3 alias promotion
+
+On November 28, 2026, dev S3 promoted `Aurora PostgreSQL` for RDS and
+`EKS add-on` for EKS. The active pointer moved from the earlier release
+(`f50683a7…`) to `c72555a05273793f66402b563ba5441ba7b2e679e93814c17e2e2d447f1ae642`.
+The publisher’s compatibility probe returned the new release ID.
+
+At 23:03:34 EST (04:03:34 UTC on November 29), the operator reread the
+active pointer and the exact S3 versions it named. The config matched
+`config/dev.yaml` at `f950829` byte for byte. Its SHA-256 was
+`378ad693c7f11faf78286dec8268ca5499afc8a557f06bf62cf2dfc1b8f65444`.
+The inventory bytes matched the previous release. [Config at the promoted commit](https://github.com/lilabrooks/aws-public-change-feed/blob/f950829b07a5608de3296643420827bc1c1907d8/config/dev.yaml)
+
+| Watcher check on November 28 (EST) | EventBridge schedule | Lambda reserved concurrency |
+| --- | --- | ---: |
+| Before promotion, 23:03:16 | `DISABLED` | `0` |
+| After promotion, 23:03:32 | `DISABLED` | `0` |
 
 References verified: 2026-11-28.
