@@ -858,9 +858,6 @@ def verify_parked_closeout(
     if len(matches) != 1 or matches[0]["Key"] != key or matches[0].get("VersionId") in (None, "", "null"):
         raise Refused("parked execution history is unavailable and its closeout is unverified")
     proof = matches[0]
-    # A later session's closeout survives even if its bundle has been pruned.
-    if adopting_legacy and any(v["Key"] != key and v["LastModified"] >= proof["LastModified"] for v in versions):
-        raise Refused("legacy owner does not have the unique latest closeout")
     manifest = live_retention.validate_closeout(
         controller, live_retention.read(controller, {"key": key, "version": proof["VersionId"]}), utc()
     )
@@ -870,12 +867,29 @@ def verify_parked_closeout(
         or source not in manifest["objects"]
     ):
         raise Refused("parked closeout differs from the recorded owner or its pinned source")
-    if adopting_legacy and (
+    if not adopting_legacy:
+        return
+    if (
         [ref for ref in manifest["objects"] if ref["key"].startswith("bundles/")] != [source]
         or item.get("outcome") != {"S": manifest["outcome"]}
         or item.get("evidence_incomplete") != {"BOOL": False}
     ):
         raise Refused("legacy closeout needs one pinned source and the same verified outcome as the parked owner")
+
+    receipt = manifest["receipt"]
+    pinned = [
+        v
+        for v in live_retention.inventory(controller, receipt["key"])
+        if v["Key"] == receipt["key"] and v["VersionId"] == receipt["version"]
+    ]
+    if len(pinned) != 1:
+        raise Refused("cannot verify the pinned parking receipt version; reconcile ownership")
+    parked_at = pinned[0]["LastModified"]
+    if parked_at > proof["LastModified"]:
+        raise Refused("the pinned parking receipt postdates its closeout; reconcile ownership")
+    # A manual closeout can arrive after a successor's closeout, which survives pruning.
+    if any(v["Key"] != key and v["LastModified"] >= parked_at for v in versions):
+        raise Refused("another closeout is dated at or after the pinned parking receipt; reconcile ownership")
 
 
 def parked_owner_running(controller: Controller, item: dict[str, Any]) -> bool:

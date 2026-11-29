@@ -96,10 +96,13 @@ success with the exact stored input.
 If the listing is empty and the individual lookup reports
 `ExecutionDoesNotExist`, use the same `make live-init` command. It reads the
 single version of the owner's immutable closeout and checks the generation,
-execution ARN, successful outcome and exact source bundle. Another closeout
-dated at or after the owner's closeout in S3 requires review, including when
-its bundle has already been pruned. Exact input bytes can only be compared
-while execution history is available.
+execution ARN, successful outcome and exact source bundle. It looks up the
+exact parking receipt version named in the closeout. A missing receipt or one
+that postdates its own closeout blocks adoption. So does any other closeout
+uploaded at or after the receipt's S3 timestamp, even if its bundle has been
+pruned. An operator can capture the original owner's closeout after a later
+window has finished. Exact input bytes can only be compared while execution
+history is available.
 
 Both legacy paths require the pinned bundle version to remain in S3. Any
 other bundle uploaded at or after that version, even during the same run,

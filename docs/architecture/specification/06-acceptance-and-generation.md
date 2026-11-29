@@ -43,9 +43,12 @@ checks without repeating the accepted matching, recovery, or load cohorts:
   Exercise first use, legacy adoption before and after execution-history
   expiry, competing claims, exact reservation retries and parking-only takeover
   offline. Expired legacy adoption requires a uniquely attributable closeout,
-  its retained bundle version and no evidence of a later owner. Exercise
-  conflicting reads and callback registration, and refuse a changed
-  `AwaitPark` definition before reserving or resubmitting an activation.
+  its retained bundle and parking receipt versions, and no evidence of a later
+  owner. Capture the first window's closeout after its successor's, prune the
+  successor's bundle, and verify that the surviving closeout blocks adoption
+  before either ownership write. Exercise conflicting reads and callback
+  registration, and refuse a changed `AwaitPark` definition before reserving
+  or resubmitting an activation.
   A supervised cutover still needs deployed workflow, IAM and parking evidence.
 - Interrupt a local test and fail its best-effort early-park request with provider
   and unexpected exceptions. Require exit 130, a fixed warning, and no private

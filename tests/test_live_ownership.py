@@ -524,13 +524,14 @@ class LiveOwnershipTests(unittest.TestCase):
         self.assertEqual(self.c.ledger()["execution"], raw["execution"])
         self.assertEqual(self.c.initialize_ownership()["status"], "already_initialized")
 
-    def test_expired_legacy_owner_adopts_from_the_versioned_closeout_then_starts(self):
+    def use_versioned_bucket(self):
         s3 = boto3.client("s3", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test")
         self.c.clients["s3"] = s3
         bucket = self.c.config["bucket"]
         s3.create_bucket(Bucket=bucket)
         s3.put_bucket_versioning(Bucket=bucket, VersioningConfiguration={"Status": "Enabled"})
-        raw = self.parked_legacy_owner()
+
+    def record_legacy_parking(self, raw):
         op, arn = raw["generation"]["S"], raw["execution"]["S"]
         queues = {
             name: dict.fromkeys(
@@ -548,9 +549,17 @@ class LiveOwnershipTests(unittest.TestCase):
             "unresolved_work": dict.fromkeys(retention.UNRESOLVED, 0),
             "controls": {"work_inventory_complete": True, "queues": queues},
         }
-        s3.put_object(Bucket=bucket, Key=f"evidence/{op}/receipt-{'a' * 32}.json", Body=live.encode(receipt))
+        self.c.clients["s3"].put_object(
+            Bucket=self.c.config["bucket"], Key=f"evidence/{op}/receipt-{'a' * 32}.json", Body=live.encode(receipt)
+        )
+        self.jobs[arn].update(status="SUCCEEDED", stopDate=live.utc())
+
+    def test_expired_legacy_owner_adopts_from_the_versioned_closeout_then_starts(self):
+        self.use_versioned_bucket()
+        raw = self.parked_legacy_owner()
+        arn = raw["execution"]["S"]
+        self.record_legacy_parking(raw)
         finished = live.utc()
-        self.jobs[arn].update(status="SUCCEEDED", stopDate=finished)
         # The old controller read the single dev row. Use its closeout writer.
         with patch.object(self.c, "ledger", return_value=raw):
             self.assertEqual(retention.closeout(self.c, finished)["status"], "closed")
@@ -567,6 +576,51 @@ class LiveOwnershipTests(unittest.TestCase):
         self.assertNotEqual(next_window["execution"], arn)
         self.assertEqual(list(self.jobs), [next_window["execution"]])
 
+    def test_delayed_legacy_closeout_after_pruned_successor_refuses_before_ownership_write(self):
+        self.use_versioned_bucket()
+        now = live.utc().replace(microsecond=0) - timedelta(days=92)
+        self.enterContext(patch.object(live, "utc", side_effect=lambda: now))
+        self.enterContext(patch("moto.s3.models.utcnow", side_effect=lambda: now.replace(tzinfo=None)))
+        first = self.parked_legacy_owner()
+        self.record_legacy_parking(first)
+
+        now += timedelta(hours=1)
+        # The first window parked successfully, but its best-effort closeout was deferred.
+        with (
+            patch.object(retention, "put_once", side_effect=OSError("closeout write unavailable")) as failed_closeout,
+            patch("sys.stderr", new_callable=io.StringIO),
+        ):
+            second = self.parked_legacy_owner()
+        failed_closeout.assert_called_once()
+        first_op, second_op = first["generation"]["S"], second["generation"]["S"]
+        self.record_legacy_parking(second)
+        with patch.object(self.c, "ledger", return_value=second):
+            self.assertEqual(retention.closeout(self.c, now)["status"], "closed")
+
+        now += timedelta(minutes=10)
+        self.db.put_item(TableName="control", Item=first)
+        # The legacy controller sees the restored row and can still close its execution.
+        with patch.object(self.c, "ledger", return_value=first):
+            self.assertEqual(retention.closeout(self.c, now)["status"], "closed")
+            now += timedelta(days=91)
+            self.jobs.clear()
+            plan = retention.preview(self.c, now)
+            self.assertEqual([s["operation"] for s in plan["sessions"]], [second_op])
+            self.assertEqual(retention.prune(self.c, plan, retention.digest(plan), now)["confirmed_absent_versions"], 2)
+
+        bundles = retention.inventory(self.c, "bundles/")
+        source = live.owner_bundle(self.c, first)
+        self.assertEqual([(v["Key"], v["VersionId"]) for v in bundles], [(source["key"], source["version"])])
+        closeouts = {v["Key"]: v["LastModified"] for v in retention.inventory(self.c, "closeouts/")}
+        (receipt,) = retention.inventory(self.c, f"evidence/{first_op}/receipt-")
+        self.assertLess(receipt["LastModified"], closeouts[f"closeouts/{second_op}.json"])
+        self.assertLess(closeouts[f"closeouts/{second_op}.json"], closeouts[f"closeouts/{first_op}.json"])
+        with patch.object(self.db, "transact_write_items", wraps=self.db.transact_write_items) as write:
+            with self.assertRaisesRegex(live.Refused, "pinned parking receipt"):
+                self.c.initialize_ownership()
+            write.assert_not_called()
+        self.assertEqual(self.owners.records(), (first, {}))
+
     def test_expired_legacy_adoption_refuses_ambiguous_or_contradictory_evidence(self):
         uploaded = live.utc() - timedelta(days=92)
         with patch.object(live, "utc", return_value=uploaded):
@@ -574,42 +628,63 @@ class LiveOwnershipTests(unittest.TestCase):
         self.jobs.clear()
         manifest = self.manifest(raw)
         pinned = manifest["objects"][0]
+        parked = uploaded + timedelta(hours=1)
         closed = uploaded + timedelta(hours=2)
         manifest["closed_at"] = live.stamp(closed)
         bundle = {"Key": pinned["key"], "VersionId": pinned["version"], "LastModified": uploaded}
+        receipt = {
+            "Key": manifest["receipt"]["key"],
+            "VersionId": manifest["receipt"]["version"],
+            "LastModified": parked,
+        }
         proof = {"Key": f"closeouts/{manifest['operation']}.json", "VersionId": "proof", "LastModified": closed}
         other_closeout = {**proof, "Key": f"closeouts/{'b' * 32}.json"}
-        versions = [bundle, proof]
+        complete = [bundle, receipt, proof]
+        versions = complete
         self.s3.get_paginator.return_value.paginate.side_effect = lambda Bucket, Prefix: [
             {"Versions": [v for v in versions if v["Key"].startswith(Prefix)]}
         ]
         self.s3.get_object.side_effect = lambda **kw: {"Body": io.BytesIO(json.dumps(manifest).encode())}
         for inventory, changes, error in [
             ([bundle], {}, "closeout is unverified"),
-            ([proof], {}, "bundle history"),
+            ([receipt, proof], {}, "bundle history"),
             ([bundle, proof, {**proof, "VersionId": "extra"}], {}, "closeout is unverified"),
             ([bundle, {**proof, "VersionId": "null"}], {}, "closeout is unverified"),
-            ([bundle, proof, other_closeout], {}, "latest closeout"),
-            ([bundle, proof, {**other_closeout, "LastModified": closed + timedelta(days=1)}], {}, "latest closeout"),
+            ([bundle, proof], {}, "pinned parking receipt version"),
+            ([bundle, proof, {**receipt, "VersionId": "replacement"}], {}, "pinned parking receipt version"),
+            ([bundle, proof, {**receipt, "Key": receipt["Key"] + ".copy"}], {}, "pinned parking receipt version"),
+            ([bundle, proof, {**receipt, "LastModified": closed + timedelta(seconds=1)}], {}, "postdates"),
+            ([*complete, {**other_closeout, "LastModified": parked}], {}, "another closeout"),
             (
-                [bundle, proof, {**bundle, "VersionId": "new", "LastModified": closed - timedelta(minutes=10)}],
+                [
+                    *complete,
+                    {**receipt, "VersionId": "later", "LastModified": closed},
+                    {**other_closeout, "LastModified": parked + timedelta(seconds=1)},
+                ],
+                {},
+                "another closeout",
+            ),
+            ([*complete, other_closeout], {}, "another closeout"),
+            ([*complete, {**other_closeout, "LastModified": closed + timedelta(days=1)}], {}, "another closeout"),
+            (
+                [*complete, {**bundle, "VersionId": "new", "LastModified": closed - timedelta(minutes=10)}],
                 {},
                 "competing upload",
             ),
-            ([bundle, proof], {"execution": "test:execution:control:park-" + "a" * 32}, "recorded owner"),
-            ([bundle, proof], {"objects": [{**pinned, "version": "wrong"}, manifest["receipt"]]}, "pinned source"),
+            (complete, {"execution": "test:execution:control:park-" + "a" * 32}, "recorded owner"),
+            (complete, {"objects": [{**pinned, "version": "wrong"}, manifest["receipt"]]}, "pinned source"),
             (
-                [bundle, proof],
+                complete,
                 {"objects": [pinned, {**pinned, "version": "v2"}, manifest["receipt"]]},
                 "one pinned source",
             ),
-            ([bundle, proof], {"outcome": "posted"}, "verified outcome"),
+            (complete, {"outcome": "posted"}, "verified outcome"),
         ]:
             versions = inventory
             with self.subTest(error=error), patch.dict(manifest, changes), self.assertRaisesRegex(live.Refused, error):
                 self.c.initialize_ownership()
             self.assertEqual(self.owners.records(), (raw, {}))
-        versions = [bundle, proof]
+        versions = complete
         with (
             patch.dict(self.jobs, {"other": {"status": "SUCCEEDED"}}),
             self.assertRaisesRegex(live.Refused, "latest execution"),
@@ -630,6 +705,6 @@ class LiveOwnershipTests(unittest.TestCase):
         ):
             self.c.initialize_ownership()
         self.assertEqual(self.owners.records(), (raw, {}))
-        versions.append({**other_closeout, "LastModified": uploaded - timedelta(days=1)})
+        versions = [*complete, {**other_closeout, "LastModified": parked - timedelta(seconds=1)}]
         self.assertEqual(self.c.initialize_ownership()["status"], "initialized")
         self.states.start_execution.assert_called_once()

@@ -82,8 +82,9 @@ one-day lifecycle rule; application retention and PITR remain unchanged.
 
 At an exclusive parked cutover, the proposed controller can adopt a legacy
 owner after execution history expires. It requires the owner's verified
-closeout, its retained source bundle version and consistent evidence that
-this was the last window. [ADR-031](../../adr/031-live-window-owner-recovery.md)
+closeout and the exact source bundle and parking receipt versions it names.
+Any other closeout uploaded at or after that receipt's S3 timestamp leaves
+the last owner uncertain and blocks adoption. [ADR-031](../../adr/031-live-window-owner-recovery.md)
 
 ## Resource ownership and cost tags
 

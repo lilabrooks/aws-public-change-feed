@@ -22,9 +22,10 @@ Read both in one transaction before trusting the owner. An absent or mismatched
 pair blocks activation, parked success, callback delivery and artifact retirement.
 An operator initializes first use or adopts an independently verified, parked
 legacy owner during an exclusive maintenance window. If Step Functions has
-expired the legacy execution, its immutable closeout can establish the
-generation, successful execution and exact bundle version. The runbook lists
-the checks for a later owner and the limits of that proof.
+expired the legacy execution, its immutable closeout binds the generation and
+successful execution to exact versions of the source bundle and parking
+receipt. The runbook lists the checks for a later owner and the limits of
+that proof.
 
 Step Functions registers its callback token on the second item only when the
 generation and execution match and the stop flag is clear. Changing the
