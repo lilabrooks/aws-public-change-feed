@@ -70,11 +70,11 @@ Slack carries the generated feed. It is not the source of truth for candidates o
 A milestone is checked only when its whole verification list holds. All eight
 implementation milestones now have their required source, deployment, and
 evidence at the exact boundaries stated below. The repository's full check
-target runs the test suite. On the 64-item corpus, the November dev policy
-matched 38 of 43 expected pairs. The proposed service aliases recover the
-Aurora PostgreSQL and EKS add-on security bulletins, bringing recall from
-0.884 to 0.930 with zero false positives. The three remaining misses are
-synthetic RDS version updates. [Alias replay](evidence/production-policy.md#proposed-2026-11-28-security-bulletin-aliases)
+target runs the test suite. On the 65-item corpus, the merged service aliases
+match 40 of 44 expected pairs, with 1.000 precision and 0.909 recall. They
+recover the Aurora PostgreSQL and EKS add-on security bulletins. The four
+misses are the pgactive security bulletin and three synthetic RDS version
+updates. [Corpus results and pgactive label](evidence/production-policy.md#proposed-2026-11-28-pgactive-corpus-label)
 
 **Short live windows.** Dev is parked between tests. The
 [September 8, 2026 L-57/L-58 evidence](evidence/l57-l58-supervised-live-window-2026-09-08.md)
@@ -102,7 +102,7 @@ verification, and cover expired feed-lease URL parity with exact DynamoDB claim
 call counts. The milestone required no AWS activation and changed neither the
 product scope nor its operating mode.
 
-**Corpus and evaluation harness.** Complete. `corpus/announcements.json` holds 64 labeled announcements, 34 of them negative examples, with 43 expected positive matches. `src/aws_public_change_feed/evaluation.py` reports precision and recall per service and risk type. Edited announcements, overlapping feeds, missing publication dates, and deterministic replay are covered by tests. `corpus/thresholds.json` sets global floors only, and the harness already supports per-pair overrides. Four of the ten pairs with any positive carry only one or two true positives, too few to justify those overrides. ADR-018's accepted 2026-09-06 revision requires a reviewed disposition for every enabled pair, reports recall as undefined where no labeled positive exists, and retains the global floors and explicit revisit triggers. It does not extend the sample merely to obtain a positive.
+**Corpus and evaluation harness.** Complete. `corpus/announcements.json` holds 65 labeled announcements, 34 of them negative examples, with 44 expected positive matches. `src/aws_public_change_feed/evaluation.py` reports precision and recall per service and risk type. Edited announcements, overlapping feeds, missing publication dates, and deterministic replay are covered by tests. `corpus/thresholds.json` sets global floors only, and the harness already supports per-pair overrides. Four of the ten pairs with any positive carry only one or two true positives, too few to justify those overrides. ADR-018's accepted 2026-09-06 revision requires a reviewed disposition for every enabled pair, reports recall as undefined where no labeled positive exists, and retains the global floors and explicit revisit triggers. It does not extend the sample merely to obtain a positive.
 
 The repository owner selected the current 4-feed, 3-service, 4-risk-rule policy unchanged for production preflight on 2026-09-01. The [production policy evidence](evidence/production-policy.md) expands the review to all 12 configured service and risk-type pairs: 6 have no historical positive, 4 have one, and the remaining 2 have two and seven. Those limits remain explicit, the global floors still govern promotion, and L-43 accepted them within the passing M3 result. The owner accepted a [2026-10-05 revision](evidence/production-policy.md#accepted-2026-10-05-revision) on 2026-10-06. It labels ten unlabeled live matches, six true and four false, and removes the three literals behind the false positives: the `Lambda function` alias, the hyphenated `end-of-support` term, and the plural `engine versions`. The owner counted minor engine releases as version updates. The October policy detected 3 of 8 RDS version updates. Five pairs then had no historical positive, three had one, and four had two, three, five, and ten.
 

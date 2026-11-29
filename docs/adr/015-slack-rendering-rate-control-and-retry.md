@@ -56,8 +56,8 @@ evidence.
 The 2026-08-14 owner review retains the 300-character Slack summary cap for
 production preflight. The renderer-built Slack sample remains separate L-10
 evidence and does not reopen this limit by itself. The current baseline is that
-47 of 64 labeled corpus summaries exceed 300 characters, compared with 25 at
-the former 1,200-character cap. The normalized median is 1,105.5 and the maximum
+48 of 65 labeled corpus summaries exceed 300 characters, compared with 25 at
+the former 1,200-character cap. The normalized median is 1,098 and the maximum
 is 1,897.
 
 Candidate changes include a distinct source-item URL bound or revised aggregate
