@@ -122,6 +122,9 @@ risk_rules:
         - managed runtime
         - managed runtimes
         - engine version
+        - latest minor versions
+        - newer minor versions
+        - Extended Support minor versions
         - cumulative update
         - cumulative updates
         - general distribution release

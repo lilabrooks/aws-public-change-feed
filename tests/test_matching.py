@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from dataclasses import replace
@@ -207,6 +208,34 @@ class MatchingTests(unittest.TestCase):
 
     def test_rule_without_fields_is_skipped(self):
         self.assertEqual(match_announcement(Announcement("Amazon EKS end of support"), [EKS], [rule(fields=())]), ())
+
+
+class RdsMinorVersionPolicyTests(unittest.TestCase):
+    def setUp(self):
+        configuration = yaml.safe_load((ROOT / "config/dev.yaml").read_text(encoding="utf-8"))
+        self.services = load_services(configuration)
+        self.rules = load_risk_rules(configuration)
+        self.announcements = json.loads((ROOT / "tests/fixtures/rds_minor_versions.json").read_text(encoding="utf-8"))
+
+    def matches_for(self, name):
+        item = self.announcements[name]
+        announcement = Announcement(item["title"], item["summary"])
+        matches = match_announcement(announcement, self.services, self.rules)
+        return {match.pair: match.matched_terms for match in matches}
+
+    def test_minor_releases_with_cve_fixes_match_both_risk_types(self):
+        for name, version_term in (
+            ("2026-11-10-postgresql-extended-support", "Extended Support minor versions"),
+            ("2026-11-18-mysql-8.4.13", "newer minor versions"),
+            ("2026-11-26-postgresql-18.7", "latest minor versions"),
+        ):
+            with self.subTest(announcement=name):
+                matches = self.matches_for(name)
+                self.assertEqual(set(matches), {("rds", "security"), ("rds", "service-version-update")})
+                self.assertIn(version_term, matches[("rds", "service-version-update")])
+
+    def test_oracle_maintenance_downtime_is_not_a_version_release(self):
+        self.assertNotIn(("rds", "service-version-update"), self.matches_for("2026-11-13-oracle-maintenance"))
 
 
 class ConfigurationLoadingTests(unittest.TestCase):

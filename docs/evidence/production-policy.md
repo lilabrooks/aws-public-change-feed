@@ -2,6 +2,8 @@
 
 Owner decision: Accepted on 2026-09-01. The owner accepted a matcher revision
 on 2026-10-06; see [Accepted 2026-10-05 revision](#accepted-2026-10-05-revision).
+The [2026-11-28 proposal](#proposed-2026-11-28-revision) adds three phrases
+for minor releases and awaits owner review.
 
 ## Decision
 
@@ -145,8 +147,8 @@ chose removal on 2026-10-05.
 Feeds, services, profiles, risk rules, and thresholds are otherwise unchanged.
 The release built from this policy has a different identity from the active dev
 release, so it must be published before the next live window. The delivery
-preflight refuses an active release whose configuration differs from
-`config/dev.yaml`.
+preflight compares the active release configuration with the reviewed policy
+supplied through `--config`.
 
 ### Revised exact inputs
 
@@ -167,7 +169,6 @@ minor releases and the synthetic plural item.
 The selected disposition for every configured service and risk-type pair is
 **retain**. Columns have the same meaning as in the 2026-09-01 table.
 
-<!-- production-policy-pairs:start -->
 | Service and risk type | Historical positives | Synthetic positives | Precision | Recall |
 | --- | ---: | ---: | ---: | ---: |
 | `eks/breaking-change` | 0 | 0 | undefined | undefined |
@@ -182,7 +183,6 @@ The selected disposition for every configured service and risk-type pair is
 | `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
 | `rds/security` | 10 | 0 | 1.000 | 1.000 |
 | `rds/service-version-update` | 5 | 3 | 1.000 | 0.375 |
-<!-- production-policy-pairs:end -->
 
 ### Revised evidence limits
 
@@ -240,3 +240,105 @@ evidence concerns mechanics rather than which announcements match, so it is
 retained. The candidate counts it records came from the earlier policy. Its
 corpus and pair-disposition row describes that policy, and this section
 supersedes that row.
+
+## Proposed 2026-11-28 revision
+
+Add three phrases to the shared `watched-service-version-update` rule in
+`config/dev.yaml`. The rule checks title and summary for each configured
+service. All observed gains came from RDS.
+
+### Corpus replay
+
+Each row uses the same 57 announcements from `main` at `0859fda` (42
+historical, 15 synthetic). TP, FP and FN count service/risk pairs across
+the corpus. Overall precision was 1.000 in every run.
+
+| Added to the October rule | RDS version updates found | TP | FP | FN | Overall recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline | 3/8 | 34 | 0 | 5 | 0.872 |
+| `latest minor versions` | 5/8 | 36 | 0 | 3 | 0.923 |
+| `newer minor versions` | 4/8 | 35 | 0 | 4 | 0.897 |
+| `Extended Support minor versions` | 4/8 | 35 | 0 | 4 | 0.897 |
+| All three | 7/8 | 38 | 0 | 1 | 0.974 |
+
+`latest minor versions` recovered two Aurora PostgreSQL releases. The other
+phrases recovered RDS for MySQL 8.4.11 and a PostgreSQL Extended Support
+release, respectively. The sole remaining miss is `syn-rds-punctuation-variant`,
+which uses the plural `engine versions` removed in October.
+
+### November feed screen
+
+At 21:49 UTC on November 28, the production acquisition path fetched 100
+items published November 20–27 from the [official What’s New RSS feed](https://aws.amazon.com/about-aws/whats-new/recent/feed/).
+Both policies scored the same normalized titles and summaries. Both matched
+four URLs. The pair count rose from four to five.
+
+| Announcement | October match and wording | Result with the three phrases |
+| --- | --- | --- |
+| [Nov 26 PostgreSQL 18.7 and other minors](https://aws.amazon.com/about-aws/whats-new/2026/11/amazon-rds-postgresql-18-7-17-12-16-16-15-20-14-25/) | `rds/security` on `CVEs` and `vulnerabilities` | Keeps security and adds `rds/service-version-update` on `latest minor versions`. Both labels apply. |
+| [Aurora MySQL 384 ACUs](https://aws.amazon.com/about-aws/whats-new/2026/11/aurora-serverless-mysql-supports-384-acu/) | `rds/service-version-update` on `engine version` | Same false positive. The announcement raises the capacity limit and lists prerequisites. |
+| [Lambda function state events](https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-function-state-events/) | `lambda/service-version-update` on `new version` | Same false positive. The phrase describes a customer's function deployment. |
+| [Oracle Replica First Patching](https://aws.amazon.com/about-aws/whats-new/2026/11/rds-oracle-replica-first-patching/) | `rds/service-version-update` on `engine version` | Same false positive. The announcement changes the patching procedure. |
+
+`make screen-feeds` reported these four URLs as unlabeled. The other three
+configured feeds contributed 71 more announcements and zero matches.
+`newer minor versions` and `Extended Support minor versions` had zero hits
+in this sample. The corpus supplies a historical positive for each.
+
+The acquisition log recorded these response hashes at capture time. Replaying
+the four retained bodies yields the same 171 announcements.
+
+| Feed | Items | SHA-256 of response bytes |
+| --- | ---: | --- |
+| AWS What’s New | 100 | `01a34461ea8ca5213445926da0deeb280ce000a482eea46c4386c815f7474196` |
+| AWS News Blog | 20 | `f2e72a724d8522fa4792c802cdce012d5e9bed8f45fc8d01bf5cba752fa7f04b` |
+| AWS Security Bulletins | 31 | `b52db5dee98574098684373e516b79a1c0269c60a1102bb73a89afc45138f91b` |
+| AWS Security Blog | 20 | `16176432962bb1707d4671a8d36ec7ed912c5f429e7623020debcf086d6bb707` |
+
+Replacing the three phrases with `minor versions` gives the same service/risk
+pairs on the 57 items and the captured feed. It changes the recorded match
+terms on four corpus items and two feed items. It also misclassifies the
+November 13 Oracle downtime fixture.
+
+The [November regression fixtures](../../tests/fixtures/rds_minor_versions.json)
+sit outside the scored corpus. The November 26 case uses the complete
+runtime-normalized RSS title and summary. The November 10 PostgreSQL Extended
+Support and November 13 Oracle downtime fixtures use the complete titles and
+summaries from the [November 14 archived What’s New feed](https://web.archive.org/web/20261114134455id_/https://aws.amazon.com/about-aws/whats-new/recent/feed/).
+The archived response has SHA-256 `f3f6e43753b8c548a5babca19b9a731c499706154d1093ee38c40adc7ae02197`.
+The November 18 MySQL 8.4.13 fixture uses an article title and excerpt.
+
+On November 28 a read-only check of the dev pointer and its pinned configuration
+returned SHA-256 `66545778ea430d4abb7cb27bd491e455a8719827be3c49e5cb33ffa0645f0bc1`.
+The pointer records a September 6 promotion. The active policy on that date predates the October revision.
+
+### Proposed inputs and pair results
+
+`make evaluate-corpus` passed the approved global floors of 0.950 precision
+and 0.800 recall. This policy retains all 12 service/risk pairs. Per-pair
+rates use the complete corpus, including synthetic items.
+
+| Input | SHA-256 |
+| --- | --- |
+| `config/dev.yaml` | `4a4911be34ca8ae563063706be8b3d2ca521e0cf3c93d8e990667b505d10fd1f` |
+| `corpus/announcements.json` | `2fbef37cba1c0eaace88ca1e5aabebf6e88c50d7e3862d890ef07b908db56e0e` |
+| `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
+
+<!-- production-policy-pairs:start -->
+| Service and risk type | Historical positives | Synthetic positives | Precision | Recall |
+| --- | ---: | ---: | ---: | ---: |
+| `eks/breaking-change` | 0 | 0 | undefined | undefined |
+| `eks/end-of-support` | 0 | 3 | 1.000 | 1.000 |
+| `eks/security` | 3 | 0 | 1.000 | 1.000 |
+| `eks/service-version-update` | 2 | 3 | 1.000 | 1.000 |
+| `lambda/breaking-change` | 0 | 2 | 1.000 | 1.000 |
+| `lambda/end-of-support` | 1 | 0 | 1.000 | 1.000 |
+| `lambda/security` | 1 | 1 | 1.000 | 1.000 |
+| `lambda/service-version-update` | 1 | 0 | 1.000 | 1.000 |
+| `rds/breaking-change` | 0 | 0 | undefined | undefined |
+| `rds/end-of-support` | 0 | 4 | 1.000 | 1.000 |
+| `rds/security` | 10 | 0 | 1.000 | 1.000 |
+| `rds/service-version-update` | 5 | 3 | 1.000 | 0.875 |
+<!-- production-policy-pairs:end -->
+
+References verified: 2026-11-28.
