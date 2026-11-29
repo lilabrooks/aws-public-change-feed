@@ -5,8 +5,8 @@ on 2026-10-06; see [Accepted 2026-10-05 revision](#accepted-2026-10-05-revision)
 The [2026-11-28 proposal](#proposed-2026-11-28-revision) adds three phrases
 for minor releases. A [follow-up proposal](#proposed-2026-11-28-removal-of-generic-version-terms)
 removes two generic terms and labels the four November screen matches. Pull
-requests #228 and #229 merged into `main` on November 28. The dev pointer
-read that day still showed the September release.
+requests #228 and #229 merged into `main` on November 28. A dev readback at
+20:42 EST that evening confirmed the merged configuration. [Dev promotion record](#dev-policy-promotion)
 The [November 28 corpus review](#proposed-2026-11-28-corpus-revision)
 measures the configuration on `main` against three additional historical announcements.
 
@@ -313,9 +313,9 @@ summaries from the [November 14 archived What’s New feed](https://web.archive.
 The archived response has SHA-256 `f3f6e43753b8c548a5babca19b9a731c499706154d1093ee38c40adc7ae02197`.
 The November 18 MySQL 8.4.13 fixture uses an article title and excerpt.
 
-On November 28 a read-only check of the dev pointer and its pinned configuration
+Before the November matcher was promoted, a read-only check of the dev pointer and its pinned configuration
 returned SHA-256 `66545778ea430d4abb7cb27bd491e455a8719827be3c49e5cb33ffa0645f0bc1`.
-The pointer records a September 6 promotion. The active policy on that date predates the October revision.
+That pointer recorded a September 6 promotion and selected the policy from before the October revision.
 
 ### Proposed inputs and pair results
 
@@ -435,19 +435,27 @@ At 20:09 EST on November 28 (01:09 UTC on November 29), the four configured publ
 normalized announcements. The matcher produced two pairs on one item, the
 November 26 PostgreSQL release already in the corpus. A review that also
 included the unmatched announcements identified two security bulletins.
-Both have CVE evidence. Their titles and summaries use service names outside
-the configured aliases.
 
 - The AWS Advanced Go Wrapper vulnerability affects Aurora PostgreSQL.
   The corpus already labels earlier Aurora client-wrapper bulletins
   `rds/security`. [AWS bulletin 2026-182-AWS](https://aws.amazon.com/security/security-bulletins/rss/2026-182-aws/)
-- The AWS Private CA Connector for Kubernetes bulletin explicitly lists an
-  affected EKS add-on, supporting `eks/security` under the same precedent as
-  the EKS Network Policy Agent. [AWS bulletin 2026-187-AWS](https://aws.amazon.com/security/security-bulletins/rss/2026-187-aws/)
+- The AWS Private CA Connector for Kubernetes bulletin covers a general
+  Kubernetes component. It explicitly lists EKS add-on versions before
+  `v1.12.0-eksbuild.1` as affected, which supports `eks/security`.
+  [AWS bulletin 2026-187-AWS](https://aws.amazon.com/security/security-bulletins/rss/2026-187-aws/)
 
-Replaying the captured Security Bulletins RSS body through `FeedWatcher`
-reproduced both entries. Its SHA-256 was
-`b52db5dee98574098684373e516b79a1c0269c60a1102bb73a89afc45138f91b`.
+Replaying these four responses through `FeedWatcher` produced the same 171
+canonical URLs, publication times, titles and summaries as the
+[21:49 UTC November 28 screen](#november-feed-screen). Only the What’s New
+response changed at the byte level.
+
+| Feed | Items | Response SHA-256 at 01:09 UTC on November 29 |
+| --- | ---: | --- |
+| AWS What’s New | 100 | `c2c027c8a079024f8d76e87d4869c93dfd4d974743617ecfbd2a1751c3c202dd` |
+| AWS News Blog | 20 | `f2e72a724d8522fa4792c802cdce012d5e9bed8f45fc8d01bf5cba752fa7f04b` |
+| AWS Security Bulletins | 31 | `b52db5dee98574098684373e516b79a1c0269c60a1102bb73a89afc45138f91b` |
+| AWS Security Blog | 20 | `16176432962bb1707d4671a8d36ec7ed912c5f429e7623020debcf086d6bb707` |
+
 The third addition comes from the November 14 What’s New RSS archive
 documented above. Its full November 13 Oracle entry describes shorter
 maintenance downtime and carries zero labels. Adding the phrase
@@ -470,10 +478,19 @@ produced 36 true positives, nine false positives, and seven misses (precision
 0.800, recall 0.837). The global floors are 0.950 precision and 0.800 recall.
 This policy retains all 12 service/risk pairs.
 
+The added EKS bulletin takes `eks/security` from 3/3 to 3/4 (0.750), below
+the 0.800 recall floor used for the corpus as a whole. RDS security moves
+from 11/11 to 11/12. Neither bulletin contains a configured service alias.
+In a diagnostic replay, adding `Amazon EKS` or `Amazon Aurora` to the
+respective title made the existing security rule match `CVE`. This review
+retains both historical labels and the global-only thresholds. The follow-up
+is to evaluate candidate service names against the same corpus and feed sample
+and measure any new false alerts. [ADR-018](../adr/018-corpus-evaluation-and-matching-thresholds.md)
+
 | Input | SHA-256 |
 | --- | --- |
 | `config/dev.yaml` | `e7ad8ea5340117e85159542820f5d361b5e8bfd4c2c55e96068522c73eb01f56` |
-| `corpus/announcements.json` | `445949b1d6f1c0b2c2d2b4e068055a8c67274a942ee7aa193c33d9d3ca4ed35a` |
+| `corpus/announcements.json` | `a4171fc59526b37fd3d780d0bfd010916c695e55977e76e388d5fd1008ae08b1` |
 | `corpus/thresholds.json` | `bbd6eb5d530fe6e3e1653a0b2f15508e33df7ccdb45f817f1f66a7a8ed21b25a` |
 
 <!-- production-policy-pairs:start -->
@@ -492,5 +509,19 @@ This policy retains all 12 service/risk pairs.
 | `rds/security` | 12 | 0 | 1.000 | 0.917 |
 | `rds/service-version-update` | 6 | 3 | 1.000 | 0.667 |
 <!-- production-policy-pairs:end -->
+
+### Dev policy promotion
+
+At 20:40:17 EST on November 28 the dev pointer still selected the September 6
+configuration (`66545778…`). Its successor records `2026-11-29T01:40:42Z`
+(20:40:42 EST on November 28) for release
+`f50683a7cab7cb9af733ce4b313859266b29e01bd164f104fec370361f1ddb64`.
+
+The publisher’s compatibility probe passed. At 20:42:48 EST the operator
+reread the pointer and both pinned S3 objects. The configuration SHA-256 was
+`e7ad8ea5340117e85159542820f5d361b5e8bfd4c2c55e96068522c73eb01f56`,
+matching `config/dev.yaml` in merge commit `17296ff`. The inventory bytes
+matched the prior release. Before and after promotion, the watcher’s
+EventBridge schedule was disabled and its Lambda reserved concurrency was zero.
 
 References verified: 2026-11-28.

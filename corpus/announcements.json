@@ -834,7 +834,7 @@
           "risk_type": "security"
         }
       ],
-      "notes": "The bulletin identifies affected versions of the AWS Private CA Connector for Kubernetes EKS add-on. The corpus also labels the EKS Network Policy Agent bulletin for its affected add-on."
+      "notes": "The connector is a general Kubernetes component. The bulletin explicitly lists EKS add-on versions before v1.12.0-eksbuild.1 as affected."
     },
     {
       "id": "aws-rds-oracle-automatic-minor-upgrade-downtime",
