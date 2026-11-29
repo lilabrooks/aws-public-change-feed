@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import sys
 import unittest
 from datetime import timedelta
@@ -67,30 +68,11 @@ class LiveOwnershipTests(unittest.TestCase):
 
         self.states.describe_execution.side_effect = describe
         self.states.start_execution.side_effect = start
-        self.callback = {
-            "TableName": "control",
-            "Key": {"id": {"S": "dev-owner"}},
-            "UpdateExpression": "SET callback_token = :token",
-            "ConditionExpression": "generation = :generation AND #owner = :execution AND #stop = :no",
-            "ExpressionAttributeNames": {"#owner": "execution", "#stop": "stop"},
-            "ExpressionAttributeValues": {
-                ":generation": {"S": "{% $states.input.operation %}"},
-                ":no": {"Bool": False},
-                ":token": {"S": "{% $states.context.Task.Token %}"},
-                ":execution": {"S": "{% $states.context.Execution.Id %}"},
-            },
-        }
+        self.await_park = json.loads(live.CALLBACK_TEMPLATE.read_text())
+        self.callback = self.await_park["Arguments"]
+        self.callback["TableName"] = "control"
         self.states.describe_state_machine.side_effect = lambda **kw: {
-            "definition": json.dumps(
-                {
-                    "States": {
-                        "AwaitPark": {
-                            "Resource": "arn:aws:states:::aws-sdk:dynamodb:updateItem.waitForTaskToken",
-                            "Arguments": self.callback,
-                        }
-                    }
-                }
-            )
+            "definition": json.dumps({"States": {"AwaitPark": self.await_park}})
         }
         self.s3.list_object_versions.return_value = {"IsTruncated": False}
         self.s3.put_object.return_value = {"VersionId": "v1"}
@@ -185,6 +167,36 @@ class LiveOwnershipTests(unittest.TestCase):
             live.request_park(self.c)
         self.assertEqual(self.states.start_execution.call_count, 2)
 
+    def test_live_park_cannot_report_an_archived_owner_parked_before_the_next_submission(self):
+        first = self.begin()
+        archived = self.c.update(first["generation"]["S"], {"stop": True, "phase": "parked"})
+        self.jobs[first["execution"]["S"]]["status"] = "SUCCEEDED"
+        with (
+            patch.object(live, "try_closeout"),
+            patch.object(live, "submit_reserved", side_effect=InterruptedError),
+            self.assertRaises(InterruptedError),
+        ):
+            live.start(self.c, "2h", "observation")
+        reserved, guard = self.owners.records()
+        self.assertNotIn(reserved["execution"]["S"], self.jobs)
+        self.db.put_item(TableName="control", Item=archived)
+        with (
+            patch.dict(os.environ, LIVE_CONFIG="test-config"),
+            patch.object(live, "read_config"),
+            patch.object(live, "Controller", return_value=self.c),
+            patch.object(live, "try_closeout") as closeout,
+            patch("sys.stdout", new_callable=io.StringIO) as stdout,
+            patch("sys.stderr", new_callable=io.StringIO),
+        ):
+            closeout.return_value = {"status": "already_closed"}
+            result = live.main(["park"])
+        self.assertNotRegex(stdout.getvalue(), r'"status"\s*:\s*"parked"')
+        self.assertEqual(result, 1)
+        closeout.assert_not_called()
+        self.assertEqual(self.owners.records(), (archived, guard))
+        self.states.start_execution.assert_called_once()
+        self.states.send_task_success.assert_not_called()
+
     def test_lost_current_callback_keeps_stop_and_deadline_owned(self):
         item = self.begin()
         _, before_token = self.owners.records()
@@ -198,6 +210,60 @@ class LiveOwnershipTests(unittest.TestCase):
         self.assertEqual(current["cleanup_at"], item["cleanup_at"])
         self.states.send_task_success.assert_not_called()
         self.states.start_execution.assert_called_once()
+
+    def test_waiter_retries_the_paired_read_after_a_transaction_conflict(self):
+        item = self.begin()
+        item = self.c.update(item["generation"]["S"], {"phase": "live"})
+        read = self.db.transact_get_items
+        conflict = ClientError(
+            {
+                "Error": {"Code": "TransactionCanceledException"},
+                "CancellationReasons": [{"Code": "None"}, {"Code": "TransactionConflict"}],
+            },
+            "TransactGetItems",
+        )
+        attempts = 0
+
+        def interrupted_read(**request):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise conflict
+            return read(**request)
+
+        with (
+            patch.object(self.db, "transact_get_items", side_effect=interrupted_read) as reads,
+            patch.object(ownership.time, "sleep") as sleep,
+        ):
+            result = live.wait_for(self.c, terminal=False, expected_execution=item["execution"]["S"])
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(reads.call_args_list[0], reads.call_args_list[1])
+        sleep.assert_called_once()
+
+    def test_cancelled_read_is_bounded_and_never_substitutes_a_single_row(self):
+        item = self.begin()
+        for code, reasons, attempts in [
+            ("TransactionCanceledException", [{"Code": "TransactionConflict"}], 4),
+            ("TransactionCanceledException", [], 4),
+            ("TransactionCanceledException", [{"Code": "ValidationError"}], 1),
+            ("AccessDeniedException", [], 1),
+        ]:
+            response = {"Error": {"Code": code}, "CancellationReasons": reasons}
+            with (
+                self.subTest(code=code, reasons=reasons),
+                patch.object(
+                    self.db, "transact_get_items", side_effect=ClientError(response, "TransactGetItems")
+                ) as reads,
+                patch.object(self.db, "get_item") as single_read,
+                patch.object(ownership.time, "sleep") as sleep,
+                self.assertRaises(ClientError),
+            ):
+                live.request_park(self.c)
+            self.assertEqual(reads.call_count, attempts)
+            self.assertEqual(sleep.call_count, attempts - 1)
+            single_read.assert_not_called()
+        self.assertEqual(self.c.ledger(), item)
+        self.states.send_task_success.assert_not_called()
 
     def test_lost_guard_stops_an_approved_prune_before_the_next_deletion(self):
         self.begin()
@@ -238,11 +304,24 @@ class LiveOwnershipTests(unittest.TestCase):
         self.s3.get_paginator.return_value.paginate.return_value = []
         with self.assertRaisesRegex(live.Refused, "closeout is unverified"):
             live.request_park(self.c)
+        manifest = self.manifest(item)
+        self.s3.get_paginator.return_value.paginate.return_value = [
+            {"Versions": [{"Key": f"closeouts/{manifest['operation']}.json", "VersionId": "v1"}]}
+        ]
+        self.s3.get_object.side_effect = lambda **kw: {"Body": io.BytesIO(json.dumps(manifest).encode())}
+        self.assertEqual(live.request_park(self.c)["status"], "parked")
+        with (
+            patch.dict(manifest["objects"][0], version="another-version"),
+            self.assertRaisesRegex(live.Refused, "pinned source"),
+        ):
+            live.request_park(self.c)
+
+    def manifest(self, item):
         op = item["generation"]["S"]
         payload = json.loads(item["input"]["S"])
         pinned = {"key": payload["source"].split("/", 1)[1], "version": payload["version"]}
         receipt = {"key": f"evidence/{op}/receipt-{'a' * 32}.json", "version": "receipt"}
-        manifest = {
+        return {
             "schema": 1,
             "bucket": self.c.config["bucket"],
             "operation": op,
@@ -252,13 +331,40 @@ class LiveOwnershipTests(unittest.TestCase):
             "receipt": receipt,
             "objects": [pinned, receipt],
         }
-        self.s3.get_paginator.return_value.paginate.return_value = [
-            {"Versions": [{"Key": f"closeouts/{op}.json", "VersionId": "v1"}]}
-        ]
-        self.s3.get_object.side_effect = lambda **kw: {"Body": io.BytesIO(json.dumps(manifest).encode())}
-        self.assertEqual(live.request_park(self.c)["status"], "parked")
-        with patch.dict(pinned, version="another-version"), self.assertRaisesRegex(live.Refused, "pinned source"):
-            live.request_park(self.c)
+
+    def test_callback_drift_stops_new_and_unsubmitted_activations_before_side_effects(self):
+        self.c.initialize_ownership()
+        unused = self.owners.records()
+        with patch.dict(self.callback, Key=ownership.KEY), self.assertRaisesRegex(live.Refused, "callback workflow"):
+            live.start(self.c, "2h", "observation")
+        self.assertEqual(self.owners.records(), unused)
+        self.s3.put_object.assert_not_called()
+        self.states.start_execution.assert_not_called()
+
+        with patch.object(live, "submit_reserved", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            live.start(self.c, "2h", "observation")
+        reserved = self.owners.records()
+        with patch.dict(self.await_park, Retry=[]), self.assertRaisesRegex(live.Refused, "callback workflow"):
+            live.start(self.c, "2h", "observation")
+        self.assertEqual(self.owners.records(), reserved)
+        self.s3.put_object.assert_called_once()
+        self.states.start_execution.assert_not_called()
+
+    def test_token_in_primary_row_stops_the_deadline_build_before_terraform(self):
+        item = self.begin()
+        self.db.update_item(
+            TableName="control",
+            Key=ownership.KEY,
+            UpdateExpression="SET callback_token = :token",
+            ExpressionAttributeValues={":token": {"S": "old-workflow-token"}},
+        )
+        with (
+            patch.dict(os.environ, LIVE_EXECUTION=item["execution"]["S"]),
+            patch.object(live, "run_command") as terraform,
+            self.assertRaises(ownership.OwnershipError),
+        ):
+            self.c.remote("park", item["generation"]["S"])
+        terraform.assert_not_called()
 
     def test_only_exact_reserved_name_and_bytes_can_resume(self):
         item = self.begin()
@@ -367,13 +473,26 @@ class LiveOwnershipTests(unittest.TestCase):
         with self.assertRaisesRegex(live.Refused, "previously used"):
             self.c.initialize_ownership()
 
-    def test_parked_legacy_adoption_requires_exact_execution_and_bundle(self):
+    def parked_legacy_owner(self):
         item = self.begin()
-        arn = item["execution"]["S"]
-        raw = {**item, "phase": {"S": "parked"}, "stop": {"BOOL": True}, "callback_token": {"S": "legacy-secret"}}
-        del raw["owner_revision"]
+        raw = {
+            **item,
+            "phase": {"S": "parked"},
+            "parked_at": {"S": live.stamp(live.utc())},
+            "stop": {"BOOL": True},
+            "outcome": {"S": "observation_complete"},
+            "evidence_incomplete": {"BOOL": False},
+            "callback_token": {"S": "legacy-secret"},
+        }
+        for field in ("owner_revision", "reserved_at"):
+            del raw[field]
         self.db.put_item(TableName="control", Item=raw)
         self.db.delete_item(TableName="control", Key=ownership.GUARD)
+        return raw
+
+    def test_parked_legacy_adoption_requires_exact_execution_and_bundle(self):
+        raw = self.parked_legacy_owner()
+        arn = raw["execution"]["S"]
         finished = live.utc()
         self.jobs[arn].update(status="SUCCEEDED", stopDate=finished)
         source = json.loads(raw["input"]["S"])["source"].split("/", 1)[1]
@@ -383,6 +502,7 @@ class LiveOwnershipTests(unittest.TestCase):
             [],
             [{**version, "VersionId": "wrong"}],
             [version, {**version, "Key": "bundles/orphan", "LastModified": finished}],
+            [version, {**version, "Key": "bundles/orphan", "LastModified": finished - timedelta(minutes=30)}],
         ]:
             pages.return_value = [{"Versions": versions}]
             with self.assertRaisesRegex(live.Refused, "bundle history"):
@@ -396,10 +516,120 @@ class LiveOwnershipTests(unittest.TestCase):
         self.db.put_item(TableName="control", Item=raw)
         with (
             patch.dict(self.jobs[arn], input=" " + raw["input"]["S"]),
-            self.assertRaisesRegex(live.Refused, "original input"),
+            self.assertRaisesRegex(live.Refused, "input differs"),
         ):
             self.c.initialize_ownership()
         self.assertEqual(self.c.initialize_ownership()["status"], "initialized")
         self.assertNotIn("callback_token", self.c.ledger())
-        self.assertEqual(self.c.ledger()["execution"], item["execution"])
+        self.assertEqual(self.c.ledger()["execution"], raw["execution"])
         self.assertEqual(self.c.initialize_ownership()["status"], "already_initialized")
+
+    def test_expired_legacy_owner_adopts_from_the_versioned_closeout_then_starts(self):
+        s3 = boto3.client("s3", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test")
+        self.c.clients["s3"] = s3
+        bucket = self.c.config["bucket"]
+        s3.create_bucket(Bucket=bucket)
+        s3.put_bucket_versioning(Bucket=bucket, VersioningConfiguration={"Status": "Enabled"})
+        raw = self.parked_legacy_owner()
+        op, arn = raw["generation"]["S"], raw["execution"]["S"]
+        queues = {
+            name: dict.fromkeys(
+                (
+                    "ApproximateNumberOfMessages",
+                    "ApproximateNumberOfMessagesNotVisible",
+                    "ApproximateNumberOfMessagesDelayed",
+                ),
+                "0",
+            )
+            for name in ("apcf-delivery-dev.fifo", "apcf-delivery-dlq-dev.fifo", "apcf-runtime-failures-dev")
+        }
+        receipt = {
+            "terraform_converged": True,
+            "unresolved_work": dict.fromkeys(retention.UNRESOLVED, 0),
+            "controls": {"work_inventory_complete": True, "queues": queues},
+        }
+        s3.put_object(Bucket=bucket, Key=f"evidence/{op}/receipt-{'a' * 32}.json", Body=live.encode(receipt))
+        finished = live.utc()
+        self.jobs[arn].update(status="SUCCEEDED", stopDate=finished)
+        # The old controller read the single dev row. Use its closeout writer.
+        with patch.object(self.c, "ledger", return_value=raw):
+            self.assertEqual(retention.closeout(self.c, finished)["status"], "closed")
+        self.jobs.clear()
+        with patch.object(live, "utc", return_value=finished + timedelta(days=91)):
+            self.assertEqual(self.c.initialize_ownership()["status"], "initialized")
+            adopted = self.c.ledger()
+            self.assertEqual(
+                {k: v for k, v in adopted.items() if k != "owner_revision"},
+                {k: v for k, v in raw.items() if k != "callback_token"},
+            )
+            self.assertEqual(live.request_park(self.c), {"status": "parked"})
+            next_window = live.start(self.c, "2h", "observation")
+        self.assertNotEqual(next_window["execution"], arn)
+        self.assertEqual(list(self.jobs), [next_window["execution"]])
+
+    def test_expired_legacy_adoption_refuses_ambiguous_or_contradictory_evidence(self):
+        uploaded = live.utc() - timedelta(days=92)
+        with patch.object(live, "utc", return_value=uploaded):
+            raw = self.parked_legacy_owner()
+        self.jobs.clear()
+        manifest = self.manifest(raw)
+        pinned = manifest["objects"][0]
+        closed = uploaded + timedelta(hours=2)
+        manifest["closed_at"] = live.stamp(closed)
+        bundle = {"Key": pinned["key"], "VersionId": pinned["version"], "LastModified": uploaded}
+        proof = {"Key": f"closeouts/{manifest['operation']}.json", "VersionId": "proof", "LastModified": closed}
+        other_closeout = {**proof, "Key": f"closeouts/{'b' * 32}.json"}
+        versions = [bundle, proof]
+        self.s3.get_paginator.return_value.paginate.side_effect = lambda Bucket, Prefix: [
+            {"Versions": [v for v in versions if v["Key"].startswith(Prefix)]}
+        ]
+        self.s3.get_object.side_effect = lambda **kw: {"Body": io.BytesIO(json.dumps(manifest).encode())}
+        for inventory, changes, error in [
+            ([bundle], {}, "closeout is unverified"),
+            ([proof], {}, "bundle history"),
+            ([bundle, proof, {**proof, "VersionId": "extra"}], {}, "closeout is unverified"),
+            ([bundle, {**proof, "VersionId": "null"}], {}, "closeout is unverified"),
+            ([bundle, proof, other_closeout], {}, "latest closeout"),
+            ([bundle, proof, {**other_closeout, "LastModified": closed + timedelta(days=1)}], {}, "latest closeout"),
+            (
+                [bundle, proof, {**bundle, "VersionId": "new", "LastModified": closed - timedelta(minutes=10)}],
+                {},
+                "competing upload",
+            ),
+            ([bundle, proof], {"execution": "test:execution:control:park-" + "a" * 32}, "recorded owner"),
+            ([bundle, proof], {"objects": [{**pinned, "version": "wrong"}, manifest["receipt"]]}, "pinned source"),
+            (
+                [bundle, proof],
+                {"objects": [pinned, {**pinned, "version": "v2"}, manifest["receipt"]]},
+                "one pinned source",
+            ),
+            ([bundle, proof], {"outcome": "posted"}, "verified outcome"),
+        ]:
+            versions = inventory
+            with self.subTest(error=error), patch.dict(manifest, changes), self.assertRaisesRegex(live.Refused, error):
+                self.c.initialize_ownership()
+            self.assertEqual(self.owners.records(), (raw, {}))
+        versions = [bundle, proof]
+        with (
+            patch.dict(self.jobs, {"other": {"status": "SUCCEEDED"}}),
+            self.assertRaisesRegex(live.Refused, "latest execution"),
+        ):
+            self.c.initialize_ownership()
+        with (
+            patch.dict(self.jobs, {raw["execution"]["S"]: {"status": "FAILED", "input": raw["input"]["S"]}}),
+            self.assertRaisesRegex(live.Refused, "successful terminal"),
+        ):
+            self.c.initialize_ownership()
+        with (
+            patch.object(
+                self.states,
+                "describe_execution",
+                side_effect=ClientError({"Error": {"Code": "AccessDeniedException"}}, "DescribeExecution"),
+            ),
+            self.assertRaises(ClientError),
+        ):
+            self.c.initialize_ownership()
+        self.assertEqual(self.owners.records(), (raw, {}))
+        versions.append({**other_closeout, "LastModified": uploaded - timedelta(days=1)})
+        self.assertEqual(self.c.initialize_ownership()["status"], "initialized")
+        self.states.start_execution.assert_called_once()

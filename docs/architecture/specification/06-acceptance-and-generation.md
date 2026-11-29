@@ -38,8 +38,14 @@ checks without repeating the accepted matching, recovery, or load cohorts:
   stop nor a lost local waiter may cancel the durable cleanup owner.
 - Exercise missing and rewound owner records, including a lost stop within
   one generation. Check start, parked success, callback delivery and pruning
-  through their operator paths. Exercise first use, legacy adoption, competing
-  claims, exact reservation retries and parking-only takeover offline.
+  through their operator paths. A prior parked row must never make `live-park`
+  report success while its successor holds a reservation awaiting submission.
+  Exercise first use, legacy adoption before and after execution-history
+  expiry, competing claims, exact reservation retries and parking-only takeover
+  offline. Expired legacy adoption requires a uniquely attributable closeout,
+  its retained bundle version and no evidence of a later owner. Exercise
+  conflicting reads and callback registration, and refuse a changed
+  `AwaitPark` definition before reserving or resubmitting an activation.
   A supervised cutover still needs deployed workflow, IAM and parking evidence.
 - Interrupt a local test and fail its best-effort early-park request with provider
   and unexpected exceptions. Require exit 130, a fixed warning, and no private

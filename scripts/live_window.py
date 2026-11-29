@@ -38,7 +38,7 @@ ACCOUNT = "667653114001"
 REGION = "us-east-1"
 MAX_WINDOW = 364 * 86400
 KEY = live_ownership.KEY
-CALLBACK_CONDITION = "generation = :generation AND #owner = :execution AND #stop = :no"
+CALLBACK_TEMPLATE = ROOT / "infra/live-control/await-park.asl.json.tftpl"
 TERMINAL_EXECUTIONS = {"SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"}
 FUNCTIONS = {
     "watcher": "apcf-dev-feed-watcher",
@@ -352,79 +352,61 @@ class Controller:
                 if result.get("buildsNotFound") or finished != set(ids):
                     raise Refused("a live-control build is queued, running, or unverified")
 
+    def verify_callback_workflow(self) -> None:
+        definition = self.clients["stepfunctions"].describe_state_machine(stateMachineArn=self.config["state_machine"])
+        deployed = json.loads(definition["definition"])["States"].get("AwaitPark")
+        expected = json.loads(CALLBACK_TEMPLATE.read_text().replace("${table_name}", self.config["table"]))
+        if deployed != expected:
+            raise Refused("deployed callback workflow differs from the reviewed AwaitPark state")
+
     def initialize_ownership(self) -> dict[str, str]:
         row, guard = self.ownership.records()
         if guard or "owner_revision" in row:
             live_ownership.checked(row, guard)
+            self.verify_callback_workflow()
             return {"status": "already_initialized"}
-        states = self.clients["stepfunctions"]
-        machine = self.config["state_machine"]
-        definition = json.loads(states.describe_state_machine(stateMachineArn=machine)["definition"])
-        callback = definition["States"]["AwaitPark"]
-        args = callback["Arguments"]
-        if callback["Resource"] != "arn:aws:states:::aws-sdk:dynamodb:updateItem.waitForTaskToken" or args != {
-            "TableName": self.config["table"],
-            "Key": live_ownership.GUARD,
-            "UpdateExpression": "SET callback_token = :token",
-            "ConditionExpression": CALLBACK_CONDITION,
-            "ExpressionAttributeNames": {"#owner": "execution", "#stop": "stop"},
-            "ExpressionAttributeValues": {
-                ":token": {"S": "{% $states.context.Task.Token %}"},
-                ":generation": {"S": "{% $states.input.operation %}"},
-                ":execution": {"S": "{% $states.context.Execution.Id %}"},
-                ":no": {"Bool": False},
-            },
-        }:
-            raise Refused("deploy and verify the reviewed callback workflow before initializing ownership")
+        self.verify_callback_workflow()
         self.verify_idle()
-        latest = states.list_executions(stateMachineArn=machine, maxResults=1)["executions"]
-        bucket = self.config["bucket"]
+        states = self.clients["stepfunctions"]
+        listing = states.list_executions(stateMachineArn=self.config["state_machine"], maxResults=1)
+        latest = listing["executions"]
+        if not latest and listing.get("nextToken"):
+            raise Refused("execution history listing is incomplete")
         if row:
-            if row.get("phase") != {"S": "parked"} or row.get("stop") != {"BOOL": True}:
-                raise Refused("finish legacy cleanup under its original owner before migration")
-            arn = row["execution"]["S"]
-            if not latest or latest[0]["executionArn"] != arn:
-                raise Refused("legacy owner differs from the latest execution or history has expired")
-            previous = states.describe_execution(executionArn=arn)
-            payload = json.loads(row["input"]["S"])
-            operation = live_retention.operation_id(row["generation"]["S"])
-            prefix = machine.replace(":stateMachine:", ":execution:") + ":"
-            valid_name = (payload.get("action") == "unpark" and arn == prefix + operation) or (
-                payload.get("action") == "park"
-                and re.fullmatch(re.escape(prefix) + r"park-[a-f0-9]{32}", arn) is not None
-            )
-            if (
-                not valid_name
-                or previous["status"] != "SUCCEEDED"
-                or previous["input"] != row["input"]["S"]
-                or payload["operation"] != operation
-                or not payload["source"].startswith(bucket + "/")
-            ):
-                raise Refused("legacy owner needs a successful terminal workflow and its exact original input")
-            ref = live_retention.object_ref(
-                {"key": payload["source"][len(bucket) + 1 :], "version": payload["version"]}, operation
-            )
-            if not ref["key"].startswith("bundles/"):
-                raise Refused("legacy execution did not pin a source bundle")
-            bundles = live_retention.inventory(self, "bundles/")
-            pinned = [(b["Key"], b["VersionId"]) == (ref["key"], ref["version"]) for b in bundles]
-            if not any(pinned) or any(
-                not exact and b["LastModified"] >= previous["stopDate"].replace(microsecond=0)
-                for b, exact in zip(bundles, pinned, strict=True)
-            ):
-                raise Refused("legacy bundle history is missing or has a competing upload; reconcile ownership")
+            self.verify_legacy_owner(row, latest)
             desired = row
         else:
             if latest:
                 raise Refused("missing owner in a previously used deployment")
             for prefix in ("bundles/", "evidence/", "closeouts/"):
-                page = self.clients["s3"].list_object_versions(Bucket=bucket, Prefix=prefix, MaxKeys=1)
+                page = self.clients["s3"].list_object_versions(Bucket=self.config["bucket"], Prefix=prefix, MaxKeys=1)
                 if page.get("Versions") or page.get("DeleteMarkers") or page["IsTruncated"]:
                     raise Refused("missing owner with retained control history; reconcile ownership")
             desired = {**KEY, "phase": {"S": "unused"}}
         self.ownership.commit(row, desired, initialize=True)
         self.ledger()
         return {"status": "initialized"}
+
+    def verify_legacy_owner(self, row: dict[str, Any], latest: list[dict[str, Any]]) -> None:
+        if row.get("phase") != {"S": "parked"} or row.get("stop") != {"BOOL": True}:
+            raise Refused("finish legacy cleanup under its original owner before migration")
+        if latest and latest[0]["executionArn"] != row["execution"]["S"]:
+            raise Refused("legacy owner differs from the latest execution")
+        source = owner_bundle(self, row)
+        execution = recorded_execution(self, row)
+        if bool(latest) != (execution is not None):
+            raise Refused("legacy execution listing and individual lookup disagree")
+        if execution is None:
+            verify_parked_closeout(self, row, source, adopting_legacy=True)
+        elif execution["status"] != "SUCCEEDED":
+            raise Refused("legacy owner needs a successful terminal workflow")
+
+        bundles = live_retention.inventory(self, "bundles/")
+        pinned = [b for b in bundles if (b["Key"], b["VersionId"]) == (source["key"], source["version"])]
+        # Closeout can be captured long after the workflow stopped. An upload
+        # since the pinned bundle could belong to an unsubmitted reservation.
+        if len(pinned) != 1 or any(b != pinned[0] and b["LastModified"] >= pinned[0]["LastModified"] for b in bundles):
+            raise Refused("legacy bundle history is missing or has a competing upload; reconcile ownership")
 
     def owner(self, operation: str, *, enabling: bool = False) -> dict[str, Any]:
         item = self.ledger()
@@ -792,6 +774,7 @@ def bundle(config: dict[str, Any]) -> tuple[bytes, str]:
                 revision,
                 "infra/central",
                 "infra/live-control/buildspec.yml",
+                "infra/live-control/await-park.asl.json.tftpl",
                 "scripts",
                 "src",
                 "schemas",
@@ -849,6 +832,52 @@ def recent_reservation(item: dict[str, Any]) -> bool:
     ) < timedelta(days=90)
 
 
+def owner_bundle(controller: Controller, item: dict[str, Any]) -> dict[str, str]:
+    op = live_retention.operation_id(item["generation"]["S"])
+    arn = item["execution"]["S"]
+    payload = json.loads(item["input"]["S"])
+    prefix = controller.config["state_machine"].replace(":stateMachine:", ":execution:") + ":"
+    if not isinstance(payload, dict) or not isinstance(payload.get("source"), str) or not isinstance(arn, str):
+        raise Refused("recorded owner has an invalid execution or source bundle")
+    valid_name = (payload.get("action") == "unpark" and arn == prefix + op) or (
+        payload.get("action") == "park" and re.fullmatch(re.escape(prefix) + r"park-[a-f0-9]{32}", arn) is not None
+    )
+    bucket = controller.config["bucket"] + "/"
+    if not valid_name or payload["operation"] != op or not payload["source"].startswith(bucket + "bundles/"):
+        raise Refused("recorded owner and original input do not identify the same execution and source bundle")
+    return live_retention.object_ref({"key": payload["source"][len(bucket) :], "version": payload["version"]}, op)
+
+
+def verify_parked_closeout(
+    controller: Controller, item: dict[str, Any], source: dict[str, str], *, adopting_legacy: bool = False
+) -> None:
+    op = item["generation"]["S"]
+    key = f"closeouts/{op}.json"
+    versions = live_retention.inventory(controller, "closeouts/" if adopting_legacy else key)
+    matches = [v for v in versions if v["Key"].startswith(key)]
+    if len(matches) != 1 or matches[0]["Key"] != key or matches[0].get("VersionId") in (None, "", "null"):
+        raise Refused("parked execution history is unavailable and its closeout is unverified")
+    proof = matches[0]
+    # A later session's closeout survives even if its bundle has been pruned.
+    if adopting_legacy and any(v["Key"] != key and v["LastModified"] >= proof["LastModified"] for v in versions):
+        raise Refused("legacy owner does not have the unique latest closeout")
+    manifest = live_retention.validate_closeout(
+        controller, live_retention.read(controller, {"key": key, "version": proof["VersionId"]}), utc()
+    )
+    if (
+        manifest["operation"] != op
+        or manifest["execution"] != item["execution"]["S"]
+        or source not in manifest["objects"]
+    ):
+        raise Refused("parked closeout differs from the recorded owner or its pinned source")
+    if adopting_legacy and (
+        [ref for ref in manifest["objects"] if ref["key"].startswith("bundles/")] != [source]
+        or item.get("outcome") != {"S": manifest["outcome"]}
+        or item.get("evidence_incomplete") != {"BOOL": False}
+    ):
+        raise Refused("legacy closeout needs one pinned source and the same verified outcome as the parked owner")
+
+
 def parked_owner_running(controller: Controller, item: dict[str, Any]) -> bool:
     execution = recorded_execution(controller, item)
     if execution is not None:
@@ -857,25 +886,7 @@ def parked_owner_running(controller: Controller, item: dict[str, Any]) -> bool:
         if execution["status"] in TERMINAL_EXECUTIONS:
             return False
         raise Refused("previous execution has no confirmed terminal result")
-    # A successful immutable closeout survives expiration of execution history.
-    op = live_retention.operation_id(item["generation"]["S"])
-    key = f"closeouts/{op}.json"
-    versions = live_retention.inventory(controller, key)
-    if len(versions) != 1 or versions[0]["Key"] != key:
-        raise Refused("parked execution history is unavailable and its closeout is unverified")
-    manifest = live_retention.validate_closeout(
-        controller, live_retention.read(controller, {"key": key, "version": versions[0]["VersionId"]}), utc()
-    )
-    payload = json.loads(item["input"]["S"])
-    if (
-        manifest["operation"] != op
-        or manifest["execution"] != item["execution"]["S"]
-        or not any(
-            payload["source"] == controller.config["bucket"] + "/" + ref["key"] and payload["version"] == ref["version"]
-            for ref in manifest["objects"]
-        )
-    ):
-        raise Refused("parked closeout differs from the recorded owner or its pinned source")
+    verify_parked_closeout(controller, item, owner_bundle(controller, item))
     return False
 
 
@@ -914,6 +925,8 @@ def start(controller: Controller, window: str, case: str) -> dict[str, Any]:
                 or (not existing["stop"]["BOOL"] and utc() < datetime.fromisoformat(existing["cleanup_at"]["S"]))
             )
         ):
+            if payload["action"] == "unpark":
+                controller.verify_callback_workflow()
             execution = submit_reserved(controller, existing)
         if execution is None or execution["status"] != "RUNNING":
             raise Refused("recorded workflow is absent or terminal; use parking-only recovery")
@@ -925,6 +938,7 @@ def start(controller: Controller, window: str, case: str) -> dict[str, Any]:
     if phase == "parked" and parked_owner_running(controller, existing):
         raise Refused("previous owner is finishing; wait for its terminal result")
     controller.verify_idle()
+    controller.verify_callback_workflow()
     if phase == "parked":
         closure = try_closeout(controller)
         if closure["status"] == "retained_without_closeout":

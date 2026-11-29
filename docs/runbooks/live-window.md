@@ -57,6 +57,10 @@ inputs, versioned bundles and receipts. Keep callback tokens private.
    Losing only the current callback token leaves the owner and its stop flag
    verifiable. A waiting workflow can then take until the original deadline
    to park. Stay available through terminal and physical verification.
+   If an old workflow writes its token into the primary `dev` row, the
+   deadline build also refuses ownership before fencing. Check controls
+   immediately. Arrange separately authorized manual fencing if they are
+   live and the owner cannot be verified.
    For a reviewed repair, record both observed item versions (including a
    missing item), corroborated execution input and the exact bundle version.
    Keep stop set, discard saved tokens and condition any repair on those
@@ -68,8 +72,8 @@ inputs, versioned bundles and receipts. Keep callback tokens private.
    still change controls. Check the Terraform lock, all four triggers disabled,
    all five concurrency fences at zero, monitoring removed, retained work
    classified and the pinned parking receipt where available. Review a fresh
-   parked plan. After execution history expires, an initialized parked owner
-   needs its immutable closeout bound to its execution and exact bundle.
+   parked plan. After execution history expires, a parked owner needs its
+   immutable closeout bound to its execution and exact bundle.
    If evidence conflicts or that proof is missing, keep the hold
    and seek owner review. Preserve any restored table separately and never
    replay its token or copy its owner into the live table.
@@ -79,26 +83,47 @@ inputs, versioned bundles and receipts. Keep callback tokens private.
 `make live-init` writes the two ownership records. Use it only in a separately
 authorized exclusive window after pausing old clients and verifying the
 reviewed workflow, operator permissions and parked controls. Finish active
-legacy windows with their original controller before the cutover. The
-callback workflow and the bundled controller must use the same protocol.
+legacy windows with their original controller before the cutover. Keep the
+workflow stable through submission. The operator client checks the deployed
+`AwaitPark` state at initialization and before a new or retried activation.
 
 For first use, initialization checks for an empty ledger, no workflow or
 build in progress, parked controls, and no previous execution or retained
-bundle, evidence or closeout version. For a legacy owner it requires the
-latest execution to be that owner, terminal success with the exact original
-input, and its pinned bundle. A competing upload at or after terminal closure
-requires review. Missing history, abandoned uploads or conflicting records
-can need manual reconciliation. An initialized deployment can repeat
-`live-init` to check its pair. The command cannot repair a broken pair.
+bundle, evidence or closeout version. For a parked legacy owner, the latest
+listed execution must match the row. Its individual lookup must confirm
+success with the exact stored input.
+
+If the listing is empty and the individual lookup reports
+`ExecutionDoesNotExist`, use the same `make live-init` command. It reads the
+single version of the owner's immutable closeout and checks the generation,
+execution ARN, successful outcome and exact source bundle. Another closeout
+dated at or after the owner's closeout in S3 requires review, including when
+its bundle has already been pruned. Exact input bytes can only be compared
+while execution history is available.
+
+Both legacy paths require the pinned bundle version to remain in S3. Any
+other bundle uploaded at or after that version, even during the same run,
+requires reconciliation. A failed execution, conflicting evidence or a
+missing proof leaves the ledger untouched.
+Repeating `live-init` checks an initialized pair and its callback definition.
 
 The operator needs transactional reads and updates of the two control items,
 permission to describe and list this state machine's executions, inspect its
 definition, list and inspect this project's builds, and read the control
 bucket's version inventory. The build uses its existing table-scoped
 `GetItem` and `UpdateItem` grants for the transactions. Check effective
-permissions at cutover. Record terminal execution/build identities and
-independent parked readback before allowing the next window. There is no
-time-to-recovery guarantee for an ambiguous owner. [DynamoDB transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html)
+permissions at cutover. Check that `DescribeExecution` preserves the input
+bytes for a retained execution when available. Record terminal execution
+and build identities and independent parked readback before allowing the
+next window. Recovery time depends on resolving any conflicting evidence. [DynamoDB transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html)
+
+A transaction conflict can cancel an operator's paired read or interrupt
+callback registration. The controller retries the entire read up to three
+times. The workflow retries a conflicting registration after 1, 2 and 4
+seconds. Its timeout expression uses the original `cleanup_at`.
+If stop has committed, the condition sends it straight to parking.
+Repeated registration conflicts still trigger failure cleanup. Inspect
+terminal failures while execution history is available. [DynamoDB transaction conflicts](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html#transaction-conflict-handling)
 
 ## Repeatable commands
 
@@ -719,7 +744,9 @@ and zero approximate queue counts. A recovered build failure can qualify when
 the session itself succeeds. These checks do not prove Lambda's async queue
 empty. Closeout stores an immutable exact-version manifest in `closeouts/`.
 Capture it before AWS execution history expires (normally 90 days); without it,
-the objects remain retained. A closeout failure does not block parking or unpark.
+the objects remain retained. Parking proceeds if closeout capture fails.
+Once execution history expires, a missing closeout prevents a parked
+owner from authorizing another window.
 
 When useful, preview retirement using a new private output path:
 
@@ -756,7 +783,7 @@ bucket `s3:ListBucketVersions`, exact-object `s3:GetObjectVersion`, closeout-pre
 also required. The cleanup build role has no closeout-write or prune permission.
 Keep that separation when reviewing operator access.
 
-References verified: 2026-09-07.
+References verified: 2026-11-29.
 
 - [EventBridge target permissions](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html)
 - [EventBridge PutRule and tag authorization](https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_PutRule.html)

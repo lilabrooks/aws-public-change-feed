@@ -80,6 +80,11 @@ deletion. Closeout and pruning failures must never obstruct parking. The
 control ledger has no TTL. Only incomplete multipart uploads use an age-only
 one-day lifecycle rule; application retention and PITR remain unchanged.
 
+At an exclusive parked cutover, the proposed controller can adopt a legacy
+owner after execution history expires. It requires the owner's verified
+closeout, its retained source bundle version and consistent evidence that
+this was the last window. [ADR-031](../../adr/031-live-window-owner-recovery.md)
+
 ## Resource ownership and cost tags
 
 Every resource that supports `tags` in its locked Terraform provider receives

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from typing import Any
 
@@ -41,9 +42,24 @@ class OwnerLedger:
         self.table = table
 
     def records(self) -> tuple[dict[str, Any], dict[str, Any]]:
-        result = self.db.transact_get_items(
-            TransactItems=[{"Get": {"TableName": self.table, "Key": key}} for key in (KEY, GUARD)]
-        )
+        reads = [{"Get": {"TableName": self.table, "Key": key}} for key in (KEY, GUARD)]
+        delays = iter((0.05, 0.1, 0.2))
+        while True:
+            try:
+                result = self.db.transact_get_items(TransactItems=reads)
+                break
+            except ClientError as error:
+                # Some SDK responses omit per-item reasons. A bounded retry of
+                # the complete read is safe even for an unclassified cancellation.
+                reasons = {r.get("Code") for r in error.response.get("CancellationReasons", [])}
+                delay = next(delays, None)
+                if (
+                    error.response["Error"]["Code"] != "TransactionCanceledException"
+                    or reasons - {"None", "TransactionConflict"}
+                    or delay is None
+                ):
+                    raise
+                time.sleep(delay)
         row, guard = result["Responses"]
         return row.get("Item", {}), guard.get("Item", {})
 

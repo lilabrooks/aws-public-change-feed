@@ -474,6 +474,7 @@ class LiveWindowTests(unittest.TestCase):
             with self.assertRaisesRegex(live.Refused, "unknown fields"):
                 live.bundle({"tfvars": "/private/tfvars.json"})
         self.assertIn("scripts", archive_command)
+        self.assertIn(str(live.CALLBACK_TEMPLATE.relative_to(ROOT)), archive_command)
         with zipfile.ZipFile(io.BytesIO(bundled)) as archive:
             self.assertEqual(live.validate_timing_budget(json.loads(archive.read(timing_path))), live.BUDGET)
 
@@ -1177,16 +1178,46 @@ class LiveWindowTests(unittest.TestCase):
 
     def test_wait_has_no_polling_history_growth_and_cleanup_catches_errors(self):
         source = (ROOT / "infra/live-control/workflow.tf").read_text()
-        self.assertIn("dynamodb:updateItem.waitForTaskToken", source)
-        self.assertIn("$toMillis($states.input.cleanup_at) - $millis()", source)
-        self.assertRegex(source, rf'ConditionExpression\s*= "{re.escape(live.CALLBACK_CONDITION)}"')
-        self.assertIn('Key = { id = { S = "dev-owner" } }', source)
-        self.assertIn('"{% $states.context.Execution.Id %}"', source)
-        # AWS SDK integration uses PascalCase, unlike boto3's BOOL attribute tag.
-        # AWS ValidateStateMachineDefinition rejects the latter here.
-        self.assertRegex(source, r'":no"\s*= \{ Bool = false \}')
-        self.assertNotIn("BOOL", source)
-        self.assertIn('"States.Timeout", "DynamoDb.ConditionalCheckFailedException"', source)
+        state = json.loads(live.CALLBACK_TEMPLATE.read_bytes())
+        self.assertEqual(state["Type"], "Task")
+        self.assertEqual(state["Next"], "Park")
+        self.assertEqual(state["Output"], "{% $states.input %}")
+        self.assertEqual(state["Resource"], "arn:aws:states:::aws-sdk:dynamodb:updateItem.waitForTaskToken")
+        self.assertIn("$toMillis($states.input.cleanup_at) - $millis()", state["TimeoutSeconds"])
+        args = state["Arguments"]
+        self.assertEqual(args["Key"], live.live_ownership.GUARD)
+        self.assertEqual(args["UpdateExpression"], "SET callback_token = :token")
+        self.assertEqual(
+            args["ConditionExpression"], "generation = :generation AND #owner = :execution AND #stop = :no"
+        )
+        self.assertEqual(args["ExpressionAttributeNames"], {"#owner": "execution", "#stop": "stop"})
+        self.assertEqual(
+            args["ExpressionAttributeValues"],
+            {
+                ":generation": {"S": "{% $states.input.operation %}"},
+                ":execution": {"S": "{% $states.context.Execution.Id %}"},
+                ":token": {"S": "{% $states.context.Task.Token %}"},
+                ":no": {"Bool": False},
+            },
+        )
+        self.assertEqual(
+            state["Retry"],
+            [
+                {
+                    "ErrorEquals": ["DynamoDb.TransactionConflictException"],
+                    "IntervalSeconds": 1,
+                    "BackoffRate": 2,
+                    "MaxAttempts": 3,
+                }
+            ],
+        )
+        self.assertEqual(
+            [(catch["ErrorEquals"], catch["Next"], catch["Output"]) for catch in state["Catch"]],
+            [
+                (["States.Timeout", "DynamoDb.ConditionalCheckFailedException"], "Park", "{% $states.input %}"),
+                (["States.ALL"], "ParkAfterFailure", "{% $states.input %}"),
+            ],
+        )
         self.assertNotIn('Type = "Wait"', source)
         self.assertNotIn("StopExecution", source)
 

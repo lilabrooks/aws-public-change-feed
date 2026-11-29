@@ -48,29 +48,9 @@ resource "aws_sfn_state_machine" "control" {
         Catch      = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.activation_error", Next = "ParkAfterFailure" }],
         Next       = "AwaitPark"
       },
-      AwaitPark = {
-        Type           = "Task", QueryLanguage = "JSONata",
-        Resource       = "arn:aws:states:::aws-sdk:dynamodb:updateItem.waitForTaskToken",
-        TimeoutSeconds = "{% $max([1, $floor(($toMillis($states.input.cleanup_at) - $millis()) / 1000)]) %}",
-        Arguments = {
-          TableName                = aws_dynamodb_table.control.name, Key = { id = { S = "dev-owner" } },
-          UpdateExpression         = "SET callback_token = :token",
-          ConditionExpression      = "generation = :generation AND #owner = :execution AND #stop = :no",
-          ExpressionAttributeNames = { "#owner" = "execution", "#stop" = "stop" },
-          ExpressionAttributeValues = {
-            ":token"      = { S = "{% $states.context.Task.Token %}" },
-            ":generation" = { S = "{% $states.input.operation %}" },
-            ":execution"  = { S = "{% $states.context.Execution.Id %}" },
-            ":no"         = { Bool = false }
-          }
-        },
-        Output = "{% $states.input %}",
-        Catch = [
-          { ErrorEquals = ["States.Timeout", "DynamoDb.ConditionalCheckFailedException"], Next = "Park", Output = "{% $states.input %}" },
-          { ErrorEquals = ["States.ALL"], Next = "ParkAfterFailure", Output = "{% $states.input %}" }
-        ],
-        Next = "Park"
-      },
+      AwaitPark = jsondecode(templatefile("${path.module}/await-park.asl.json.tftpl", {
+        table_name = aws_dynamodb_table.control.name
+      })),
       Park             = local.park_task,
       ParkAfterFailure = merge({ for key, value in local.park_task : key => value if key != "End" }, { Next = "Failed" }),
       Failed           = { Type = "Fail", Error = "LiveWindowFailed", Cause = "Activation or observation failed; parking completed separately." },
