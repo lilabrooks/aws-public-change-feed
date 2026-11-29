@@ -36,6 +36,11 @@ checks without repeating the accepted matching, recovery, or load cohorts:
 - Exercise stop before and after callback registration, repeated unpark/park,
   uncertain execution submission, and failed parking retries. Neither early
   stop nor a lost local waiter may cancel the durable cleanup owner.
+- Exercise missing and rewound owner records, including a lost stop within
+  one generation. Check start, parked success, callback delivery and pruning
+  through their operator paths. Exercise first use, legacy adoption, competing
+  claims, exact reservation retries and parking-only takeover offline.
+  A supervised cutover still needs deployed workflow, IAM and parking evidence.
 - Interrupt a local test and fail its best-effort early-park request with provider
   and unexpected exceptions. Require exit 130, a fixed warning, and no private
   message or traceback. Interrupting unpark must not request early parking.
@@ -148,7 +153,10 @@ and are not reported as passing.
   While the [operations SNS topic limitation](05-security-and-operations.md#operations-sns-topic-encryption)
   applies, retain one HIGH `AWS-0095` finding for `infra/central/sns.tf` in
   each of the central and preflight scans.
-  Open hardening findings remain explicit. Source scans do not
+  The supervised-dev limitations retain five LOW `AWS-0089` occurrences
+  across bootstrap (two), central, preflight and live-control, and one MEDIUM
+  `AWS-0024` on the live-control table. Its disposition is separate from the
+  two preflight occurrences. Source scans do not
   establish applied IAM permissions, encryption, recovery, or lifecycle state.
 
 ## Contract acceptance

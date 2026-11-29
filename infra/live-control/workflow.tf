@@ -53,13 +53,14 @@ resource "aws_sfn_state_machine" "control" {
         Resource       = "arn:aws:states:::aws-sdk:dynamodb:updateItem.waitForTaskToken",
         TimeoutSeconds = "{% $max([1, $floor(($toMillis($states.input.cleanup_at) - $millis()) / 1000)]) %}",
         Arguments = {
-          TableName                = aws_dynamodb_table.control.name, Key = { id = { S = "dev" } },
+          TableName                = aws_dynamodb_table.control.name, Key = { id = { S = "dev-owner" } },
           UpdateExpression         = "SET callback_token = :token",
-          ConditionExpression      = "generation = :generation AND #stop = :no",
-          ExpressionAttributeNames = { "#stop" = "stop" },
+          ConditionExpression      = "generation = :generation AND #owner = :execution AND #stop = :no",
+          ExpressionAttributeNames = { "#owner" = "execution", "#stop" = "stop" },
           ExpressionAttributeValues = {
             ":token"      = { S = "{% $states.context.Task.Token %}" },
             ":generation" = { S = "{% $states.input.operation %}" },
+            ":execution"  = { S = "{% $states.context.Execution.Id %}" },
             ":no"         = { Bool = false }
           }
         },

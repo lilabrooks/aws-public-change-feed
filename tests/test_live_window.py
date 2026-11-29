@@ -296,9 +296,9 @@ class LiveWindowTests(unittest.TestCase):
 
     def test_readiness_wait_uses_startup_budget(self):
         controller = Mock()
-        controller.ledger.return_value = {"execution": {"S": "owner"}, "phase": {"S": "prepared"}}
+        controller.ledger.return_value = {"execution": {"S": "owner"}, "phase": {"S": "prepared"}, "input": {"S": "{}"}}
         controller.clients = {"stepfunctions": Mock()}
-        controller.clients["stepfunctions"].describe_execution.return_value = {"status": "RUNNING"}
+        controller.clients["stepfunctions"].describe_execution.return_value = {"status": "RUNNING", "input": "{}"}
         with (
             patch.object(live.time, "monotonic", side_effect=[0, live.STARTUP_RESERVE - 1, live.STARTUP_RESERVE + 1]),
             patch.object(live.time, "sleep") as sleep,
@@ -313,9 +313,10 @@ class LiveWindowTests(unittest.TestCase):
             "execution": {"S": "owner"},
             "phase": {"S": "parked"},
             "evidence_incomplete": {"BOOL": True},
+            "input": {"S": "{}"},
         }
         controller.clients = {"stepfunctions": Mock()}
-        controller.clients["stepfunctions"].describe_execution.return_value = {"status": "SUCCEEDED"}
+        controller.clients["stepfunctions"].describe_execution.return_value = {"status": "SUCCEEDED", "input": "{}"}
         with self.assertRaisesRegex(live.Refused, "session SUCCEEDED"), patch.object(live, "try_closeout") as closure:
             live.wait_for(controller, terminal=True, expected_execution="owner")
         controller.verify.assert_not_called()
@@ -1120,8 +1121,9 @@ class LiveWindowTests(unittest.TestCase):
     def test_owner_blocks_stale_expired_and_stopping_activation(self):
         controller = object.__new__(live.Controller)
         controller.clients = {"stepfunctions": Mock()}
-        controller.clients["stepfunctions"].describe_execution.return_value = {"status": "RUNNING"}
+        controller.clients["stepfunctions"].describe_execution.return_value = {"status": "RUNNING", "input": "{}"}
         item = {
+            "input": {"S": "{}"},
             "generation": {"S": "op"},
             "execution": {"S": "exec"},
             "phase": {"S": "starting"},
@@ -1151,11 +1153,12 @@ class LiveWindowTests(unittest.TestCase):
             "phase": {"S": "live"},
             "execution": {"S": "execution"},
             "callback_token": {"S": "private-token"},
+            "input": {"S": "{}"},
         }
         controller.ledger.return_value = item
         controller.update.return_value = item
         sf = Mock()
-        sf.describe_execution.return_value = {"status": "RUNNING"}
+        sf.describe_execution.return_value = {"status": "RUNNING", "input": "{}"}
         controller.clients = {"stepfunctions": sf}
         live.request_park(controller)
         sf.send_task_success.assert_called_once_with(taskToken="private-token", output="{}")
@@ -1164,16 +1167,21 @@ class LiveWindowTests(unittest.TestCase):
 
     def test_already_parked_is_read_only(self):
         controller = Mock()
-        controller.ledger.return_value = {"phase": {"S": "parked"}}
+        controller.ledger.return_value = {"phase": {"S": "parked"}, "execution": {"S": "owner"}, "input": {"S": "{}"}}
+        sf = Mock()
+        sf.describe_execution.return_value = {"status": "SUCCEEDED", "input": "{}"}
+        controller.clients = {"stepfunctions": sf}
         self.assertEqual(live.request_park(controller), {"status": "parked"})
-        controller.verify.assert_called_once_with("parked")
+        controller.verify_idle.assert_called_once_with()
         controller.update.assert_not_called()
 
     def test_wait_has_no_polling_history_growth_and_cleanup_catches_errors(self):
         source = (ROOT / "infra/live-control/workflow.tf").read_text()
         self.assertIn("dynamodb:updateItem.waitForTaskToken", source)
         self.assertIn("$toMillis($states.input.cleanup_at) - $millis()", source)
-        self.assertRegex(source, r'ConditionExpression\s*= "generation = :generation AND #stop = :no"')
+        self.assertRegex(source, rf'ConditionExpression\s*= "{re.escape(live.CALLBACK_CONDITION)}"')
+        self.assertIn('Key = { id = { S = "dev-owner" } }', source)
+        self.assertIn('"{% $states.context.Execution.Id %}"', source)
         # AWS SDK integration uses PascalCase, unlike boto3's BOOL attribute tag.
         # AWS ValidateStateMachineDefinition rejects the latter here.
         self.assertRegex(source, r'":no"\s*= \{ Bool = false \}')

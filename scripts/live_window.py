@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 import boto3
+import live_ownership
 import live_retention
 import yaml
 from botocore.config import Config
@@ -36,7 +37,9 @@ ROOT = Path(__file__).resolve().parents[1]
 ACCOUNT = "667653114001"
 REGION = "us-east-1"
 MAX_WINDOW = 364 * 86400
-KEY = {"id": {"S": "dev"}}
+KEY = live_ownership.KEY
+CALLBACK_CONDITION = "generation = :generation AND #owner = :execution AND #stop = :no"
+TERMINAL_EXECUTIONS = {"SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"}
 FUNCTIONS = {
     "watcher": "apcf-dev-feed-watcher",
     "dispatcher": "apcf-dev-outbox-dispatcher",
@@ -297,44 +300,131 @@ class Controller:
         options = Config(connect_timeout=10, read_timeout=30, retries={"max_attempts": 3, "mode": "standard"})
         self.clients = {
             name: self.session.client(name, config=options)
-            for name in ("dynamodb", "s3", "stepfunctions", "lambda", "events", "cloudwatch", "sqs", "sts")
+            for name in ("dynamodb", "s3", "stepfunctions", "codebuild", "lambda", "events", "cloudwatch", "sqs", "sts")
         }
         if self.clients["sts"].get_caller_identity()["Account"] != ACCOUNT:
             raise Refused("AWS account mismatch")
+        self.ownership = live_ownership.OwnerLedger(self.clients["dynamodb"], config["table"])
         self.evidence_errors: list[str] = []
 
     def ledger(self) -> dict[str, Any]:
-        return (
-            self.clients["dynamodb"]
-            .get_item(TableName=self.config["table"], Key=KEY, ConsistentRead=True)
-            .get("Item", {})
-        )
+        return self.ownership.read()
 
     def update(
         self, operation: str, values: dict[str, Any], *, expected_execution: str | None = None
     ) -> dict[str, Any]:
-        condition = "generation = :generation"
-        extra = {}
-        if expected_execution:
-            condition += " AND execution = :execution"
-            extra[":execution"] = {"S": expected_execution}
-        response = self.clients["dynamodb"].update_item(
-            TableName=self.config["table"],
-            Key=KEY,
-            ReturnValues="ALL_NEW",
-            ConditionExpression=condition,
-            UpdateExpression="SET " + ", ".join(f"#v{i} = :v{i}" for i in range(len(values))),
-            ExpressionAttributeNames={f"#v{i}": key for i, key in enumerate(values)},
-            ExpressionAttributeValues={
-                ":generation": {"S": operation},
-                **extra,
-                **{
-                    f":v{i}": ({"BOOL": value} if isinstance(value, bool) else {"S": str(value)})
-                    for i, value in enumerate(values.values())
-                },
-            },
+        execution = expected_execution or os.environ.get("LIVE_EXECUTION")
+        changes = {k: ({"BOOL": v} if isinstance(v, bool) else {"S": str(v)}) for k, v in values.items()}
+        for _ in range(4):
+            item = self.ledger()
+            if item.get("generation") != {"S": operation} or (execution and item["execution"] != {"S": execution}):
+                raise Refused("operation no longer owns this generation and execution")
+            try:
+                self.ownership.commit(item, {**item, **changes})
+            except live_ownership.OwnerChanged:
+                continue
+            current = self.ledger()
+            if current["generation"] != item["generation"] or current["execution"] != changes.get(
+                "execution", item["execution"]
+            ):
+                raise Refused("ownership changed after the update")
+            return current
+        raise live_ownership.OwnerChanged("ownership kept changing; retry after checking the current owner")
+
+    def verify_idle(self) -> None:
+        """A terminal ledger entry can precede the end of its workflow or build."""
+        self.verify_no_jobs()
+        self.verify("parked")
+
+    def verify_no_jobs(self) -> None:
+        states = self.clients["stepfunctions"]
+        running = states.list_executions(
+            stateMachineArn=self.config["state_machine"], statusFilter="RUNNING", maxResults=1
         )
-        return response["Attributes"]
+        if running["executions"] or running.get("nextToken"):
+            raise Refused("a live-control workflow may still be running")
+        builds = self.clients["codebuild"]
+        for page in builds.get_paginator("list_builds_for_project").paginate(projectName=self.config["project"]):
+            ids = page["ids"]
+            if ids:
+                result = builds.batch_get_builds(ids=ids)
+                finished = {b["id"] for b in result["builds"] if b.get("buildComplete") is True}
+                if result.get("buildsNotFound") or finished != set(ids):
+                    raise Refused("a live-control build is queued, running, or unverified")
+
+    def initialize_ownership(self) -> dict[str, str]:
+        row, guard = self.ownership.records()
+        if guard or "owner_revision" in row:
+            live_ownership.checked(row, guard)
+            return {"status": "already_initialized"}
+        states = self.clients["stepfunctions"]
+        machine = self.config["state_machine"]
+        definition = json.loads(states.describe_state_machine(stateMachineArn=machine)["definition"])
+        callback = definition["States"]["AwaitPark"]
+        args = callback["Arguments"]
+        if callback["Resource"] != "arn:aws:states:::aws-sdk:dynamodb:updateItem.waitForTaskToken" or args != {
+            "TableName": self.config["table"],
+            "Key": live_ownership.GUARD,
+            "UpdateExpression": "SET callback_token = :token",
+            "ConditionExpression": CALLBACK_CONDITION,
+            "ExpressionAttributeNames": {"#owner": "execution", "#stop": "stop"},
+            "ExpressionAttributeValues": {
+                ":token": {"S": "{% $states.context.Task.Token %}"},
+                ":generation": {"S": "{% $states.input.operation %}"},
+                ":execution": {"S": "{% $states.context.Execution.Id %}"},
+                ":no": {"Bool": False},
+            },
+        }:
+            raise Refused("deploy and verify the reviewed callback workflow before initializing ownership")
+        self.verify_idle()
+        latest = states.list_executions(stateMachineArn=machine, maxResults=1)["executions"]
+        bucket = self.config["bucket"]
+        if row:
+            if row.get("phase") != {"S": "parked"} or row.get("stop") != {"BOOL": True}:
+                raise Refused("finish legacy cleanup under its original owner before migration")
+            arn = row["execution"]["S"]
+            if not latest or latest[0]["executionArn"] != arn:
+                raise Refused("legacy owner differs from the latest execution or history has expired")
+            previous = states.describe_execution(executionArn=arn)
+            payload = json.loads(row["input"]["S"])
+            operation = live_retention.operation_id(row["generation"]["S"])
+            prefix = machine.replace(":stateMachine:", ":execution:") + ":"
+            valid_name = (payload.get("action") == "unpark" and arn == prefix + operation) or (
+                payload.get("action") == "park"
+                and re.fullmatch(re.escape(prefix) + r"park-[a-f0-9]{32}", arn) is not None
+            )
+            if (
+                not valid_name
+                or previous["status"] != "SUCCEEDED"
+                or previous["input"] != row["input"]["S"]
+                or payload["operation"] != operation
+                or not payload["source"].startswith(bucket + "/")
+            ):
+                raise Refused("legacy owner needs a successful terminal workflow and its exact original input")
+            ref = live_retention.object_ref(
+                {"key": payload["source"][len(bucket) + 1 :], "version": payload["version"]}, operation
+            )
+            if not ref["key"].startswith("bundles/"):
+                raise Refused("legacy execution did not pin a source bundle")
+            bundles = live_retention.inventory(self, "bundles/")
+            pinned = [(b["Key"], b["VersionId"]) == (ref["key"], ref["version"]) for b in bundles]
+            if not any(pinned) or any(
+                not exact and b["LastModified"] >= previous["stopDate"].replace(microsecond=0)
+                for b, exact in zip(bundles, pinned, strict=True)
+            ):
+                raise Refused("legacy bundle history is missing or has a competing upload; reconcile ownership")
+            desired = row
+        else:
+            if latest:
+                raise Refused("missing owner in a previously used deployment")
+            for prefix in ("bundles/", "evidence/", "closeouts/"):
+                page = self.clients["s3"].list_object_versions(Bucket=bucket, Prefix=prefix, MaxKeys=1)
+                if page.get("Versions") or page.get("DeleteMarkers") or page["IsTruncated"]:
+                    raise Refused("missing owner with retained control history; reconcile ownership")
+            desired = {**KEY, "phase": {"S": "unused"}}
+        self.ownership.commit(row, desired, initialize=True)
+        self.ledger()
+        return {"status": "initialized"}
 
     def owner(self, operation: str, *, enabling: bool = False) -> dict[str, Any]:
         item = self.ledger()
@@ -343,7 +433,8 @@ class Controller:
         execution = item["execution"]["S"]
         if os.environ.get("LIVE_EXECUTION") != execution:
             raise Refused("execution does not own this operation")
-        if self.clients["stepfunctions"].describe_execution(executionArn=execution)["status"] != "RUNNING":
+        current = recorded_execution(self, item)
+        if current is None or current["status"] != "RUNNING":
             raise Refused("owner execution is no longer running")
         if enabling and (
             item["stop"]["BOOL"]
@@ -730,6 +821,8 @@ def try_closeout(controller: Controller) -> dict[str, Any]:
     """Retention failures must never block fencing, parking, or a new window."""
     try:
         return live_retention.closeout(controller)
+    except live_ownership.OwnershipError:
+        raise
     except (Refused, ValueError, KeyError, TypeError, ClientError, BotoCoreError, OSError):
         return {
             "status": "retained_without_closeout",
@@ -737,40 +830,102 @@ def try_closeout(controller: Controller) -> dict[str, Any]:
         }
 
 
+def recorded_execution(controller: Controller, item: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        execution = controller.clients["stepfunctions"].describe_execution(executionArn=item["execution"]["S"])
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "ExecutionDoesNotExist":
+            raise
+        return None
+    if execution["input"] != item["input"]["S"]:
+        raise Refused("workflow input differs from the ledger; reconcile ownership")
+    return execution
+
+
+def recent_reservation(item: dict[str, Any]) -> bool:
+    # Standard execution names become reusable after 90 days.
+    return item["phase"]["S"] in {"starting", "parking"} and timedelta(0) <= utc() - datetime.fromisoformat(
+        item["reserved_at"]["S"]
+    ) < timedelta(days=90)
+
+
+def parked_owner_running(controller: Controller, item: dict[str, Any]) -> bool:
+    execution = recorded_execution(controller, item)
+    if execution is not None:
+        if execution["status"] == "RUNNING":
+            return True
+        if execution["status"] in TERMINAL_EXECUTIONS:
+            return False
+        raise Refused("previous execution has no confirmed terminal result")
+    # A successful immutable closeout survives expiration of execution history.
+    op = live_retention.operation_id(item["generation"]["S"])
+    key = f"closeouts/{op}.json"
+    versions = live_retention.inventory(controller, key)
+    if len(versions) != 1 or versions[0]["Key"] != key:
+        raise Refused("parked execution history is unavailable and its closeout is unverified")
+    manifest = live_retention.validate_closeout(
+        controller, live_retention.read(controller, {"key": key, "version": versions[0]["VersionId"]}), utc()
+    )
+    payload = json.loads(item["input"]["S"])
+    if (
+        manifest["operation"] != op
+        or manifest["execution"] != item["execution"]["S"]
+        or not any(
+            payload["source"] == controller.config["bucket"] + "/" + ref["key"] and payload["version"] == ref["version"]
+            for ref in manifest["objects"]
+        )
+    ):
+        raise Refused("parked closeout differs from the recorded owner or its pinned source")
+    return False
+
+
+def submit_reserved(controller: Controller, item: dict[str, Any]) -> dict[str, Any] | None:
+    try:
+        controller.clients["stepfunctions"].start_execution(
+            stateMachineArn=controller.config["state_machine"],
+            name=item["execution"]["S"].rsplit(":", 1)[1],
+            input=item["input"]["S"],
+        )
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "ExecutionAlreadyExists":
+            raise
+    return recorded_execution(controller, item)
+
+
 def start(controller: Controller, window: str, case: str) -> dict[str, Any]:
     seconds = duration(window)
     if case == "delivery" and seconds < MIN_DELIVERY_WINDOW:
         raise Refused(f"delivery WINDOW needs at least {MIN_DELIVERY_WINDOW}s including setup, protocol, and cleanup")
     existing = controller.ledger()
-    if existing and existing["phase"]["S"] != "parked":
+    phase = existing["phase"]["S"]
+    if phase not in {"unused", "parked"}:
         # Retrying start uses the same named execution and exact original input.
         payload = json.loads(existing["input"]["S"])
         if payload.get("case") != case:
             raise Refused("another test case owns the active window; finish parking before starting this case")
         if case == "manual" and existing["stop"]["BOOL"]:
             raise Refused("the existing session is stopping; finish parking before unpark")
-        try:
-            controller.clients["stepfunctions"].start_execution(
-                stateMachineArn=controller.config["state_machine"],
-                name=existing["execution"]["S"].rsplit(":", 1)[1],
-                input=json.dumps(payload, sort_keys=True),
+        execution = recorded_execution(controller, existing)
+        if (
+            execution is None
+            and recent_reservation(existing)
+            and (
+                payload["action"] == "park"
+                or (not existing["stop"]["BOOL"] and utc() < datetime.fromisoformat(existing["cleanup_at"]["S"]))
             )
-        except ClientError as error:
-            if error.response["Error"]["Code"] != "ExecutionAlreadyExists":
-                raise
+        ):
+            execution = submit_reserved(controller, existing)
+        if execution is None or execution["status"] != "RUNNING":
+            raise Refused("recorded workflow is absent or terminal; use parking-only recovery")
         return {
             "status": "existing_session",
             "execution": existing["execution"]["S"],
             "deadline": existing["deadline"]["S"],
         }
-    if (
-        existing
-        and controller.clients["stepfunctions"].describe_execution(executionArn=existing["execution"]["S"])["status"]
-        == "RUNNING"
-    ):
+    if phase == "parked" and parked_owner_running(controller, existing):
         raise Refused("previous owner is finishing; wait for its terminal result")
-    controller.verify("parked")
-    if existing:
+    controller.verify_idle()
+    if phase == "parked":
         closure = try_closeout(controller)
         if closure["status"] == "retained_without_closeout":
             print(json.dumps(closure), file=sys.stderr)
@@ -801,27 +956,17 @@ def start(controller: Controller, window: str, case: str) -> dict[str, Any]:
         "phase": {"S": "starting"},
         "stop": {"BOOL": False},
         "deadline": {"S": deadline},
+        "reserved_at": {"S": stamp(now)},
         "cleanup_at": {"S": cleanup},
         "input": {"S": json.dumps(payload, sort_keys=True)},
         "revision": {"S": revision},
     }
-    args: dict[str, Any] = {
-        "TableName": controller.config["table"],
-        "Item": item,
-        "ConditionExpression": "attribute_not_exists(id)",
-    }
-    if existing:
-        args.update(
-            ConditionExpression="generation = :old AND #phase = :parked",
-            ExpressionAttributeNames={"#phase": "phase"},
-            ExpressionAttributeValues={":old": existing["generation"], ":parked": {"S": "parked"}},
-        )
-    controller.clients["dynamodb"].put_item(**args)
-    controller.clients["stepfunctions"].start_execution(
-        stateMachineArn=controller.config["state_machine"], name=operation, input=json.dumps(payload, sort_keys=True)
-    )
-    actual = controller.clients["stepfunctions"].describe_execution(executionArn=execution)
-    if actual["status"] != "RUNNING" or json.loads(actual["input"]) != payload:
+    controller.ownership.commit(existing, item)
+    claimed = controller.ledger()
+    if claimed["execution"] != item["execution"] or claimed["input"] != item["input"]:
+        raise Refused("ownership changed before submission")
+    actual = submit_reserved(controller, item)
+    if actual is None or actual["status"] != "RUNNING":
         raise Refused("durable session ownership could not be verified; inspect live-status")
     return {
         "status": "starting",
@@ -839,53 +984,55 @@ def start(controller: Controller, window: str, case: str) -> dict[str, Any]:
 
 def request_park(controller: Controller) -> dict[str, Any]:
     item = controller.ledger()
-    if not item:
-        controller.verify("parked")
+    phase = item["phase"]["S"]
+    if phase in {"unused", "parked"}:
+        if phase == "parked" and parked_owner_running(controller, item):
+            return {"status": "parking_requested", "execution": item["execution"]["S"]}
+        controller.verify_idle()
+        if controller.ledger() != item:
+            raise Refused("owner changed during parked verification")
         return {"status": "parked"}
-    if item["phase"]["S"] == "parked":
-        controller.verify("parked")
-        return {"status": "parked"}
-    item = controller.update(item["generation"]["S"], {"stop": True})
-    if token := item.get("callback_token", {}).get("S"):
+    item = controller.update(item["generation"]["S"], {"stop": True}, expected_execution=item["execution"]["S"])
+    execution_state = recorded_execution(controller, item)
+    if execution_state is None and recent_reservation(item):
+        execution_state = submit_reserved(controller, item)
+        if execution_state is None:
+            raise Refused("reserved cleanup submission is unconfirmed; retry live-park")
+    if (
+        execution_state
+        and execution_state["status"] == "RUNNING"
+        and (token := item.get("callback_token", {}).get("S"))
+    ):
         try:
             controller.clients["stepfunctions"].send_task_success(taskToken=token, output="{}")
         except ClientError as error:
             if error.response["Error"]["Code"] not in {"TaskDoesNotExist", "TaskTimedOut", "InvalidToken"}:
                 raise
-    try:
-        status = controller.clients["stepfunctions"].describe_execution(executionArn=item["execution"]["S"])["status"]
-    except ClientError as error:
-        if error.response["Error"]["Code"] != "ExecutionDoesNotExist":
-            raise
-        controller.clients["stepfunctions"].start_execution(
-            stateMachineArn=controller.config["state_machine"],
-            name=item["execution"]["S"].rsplit(":", 1)[1],
-            input=item["input"]["S"],
-        )
-        return {
-            "status": "parking_requested",
-            "detail": "Recovered the reserved cleanup owner with stop already requested",
-            "execution": item["execution"]["S"],
-        }
-    if status != "RUNNING":
+    if not execution_state or execution_state["status"] != "RUNNING":
         # Do not discard the generation or bundle. A failed owner can resume only
         # parking with the same immutable inputs, never activate again.
+        if execution_state and execution_state["status"] not in TERMINAL_EXECUTIONS:
+            raise Refused("workflow has no confirmed terminal result for parking-only takeover")
+        controller.verify_no_jobs()
         payload = json.loads(item["input"]["S"])
         payload["action"] = "park"
         name = "park-" + uuid.uuid4().hex
         execution = controller.config["state_machine"].replace(":stateMachine:", ":execution:") + ":" + name
-        controller.update(
+        item = controller.update(
             item["generation"]["S"],
-            {"execution": execution, "input": json.dumps(payload, sort_keys=True), "phase": "parking"},
+            {
+                "execution": execution,
+                "input": json.dumps(payload, sort_keys=True),
+                "phase": "parking",
+                "reserved_at": stamp(utc()),
+            },
             expected_execution=item["execution"]["S"],
         )
-        controller.clients["stepfunctions"].start_execution(
-            stateMachineArn=controller.config["state_machine"], name=name, input=json.dumps(payload, sort_keys=True)
-        )
-        item["execution"] = {"S": execution}
+        if submit_reserved(controller, item) is None:
+            raise Refused("parking-only submission is unconfirmed; retry live-park")
     return {
         "status": "parking_requested",
-        "detail": "Durable owner will park after the current bounded stage; cleanup ownership was not cancelled.",
+        "detail": "Stop is recorded. A waiting owner may need its original deadline if the callback is unavailable.",
         "execution": item["execution"]["S"],
     }
 
@@ -897,10 +1044,9 @@ def wait_for(controller: Controller, *, terminal: bool, expected_execution: str)
         if item.get("execution", {}).get("S") != expected_execution:
             raise Refused(f"session ownership changed; inspect the original execution {expected_execution}")
         phase = item["phase"]["S"]
-        execution = controller.clients["stepfunctions"].describe_execution(executionArn=item["execution"]["S"])
-        if not terminal and phase == "live" and not item["stop"]["BOOL"]:
-            controller.verify("live")
-            return {"status": "ready", "deadline": item["deadline"]["S"], "cleanup_at": item["cleanup_at"]["S"]}
+        execution = recorded_execution(controller, item)
+        if execution is None:
+            raise Refused("recorded workflow is unavailable; inspect live-status")
         if execution["status"] != "RUNNING":
             if (
                 phase != "parked"
@@ -910,12 +1056,26 @@ def wait_for(controller: Controller, *, terminal: bool, expected_execution: str)
                 raise Refused(
                     f"session {execution['status']}; controls phase={phase}; inspect live-status and evidence"
                 )
-            controller.verify("parked")
+            controller.verify_idle()
+            if controller.ledger() != item:
+                raise Refused("owner changed during parked verification")
             return {
                 "status": "parked",
                 "outcome": item.get("outcome", {}).get("S", "not_run"),
                 "retention": try_closeout(controller),
             }
+        if not terminal and phase == "live" and not item["stop"]["BOOL"]:
+            controller.verify("live")
+            current = controller.ledger()
+            active = recorded_execution(controller, item)
+            if (
+                current["owner_revision"] != item["owner_revision"]
+                or active is None
+                or active["status"] != "RUNNING"
+                or utc() >= datetime.fromisoformat(item["cleanup_at"]["S"])
+            ):
+                raise Refused("owner changed or usable time expired during live verification")
+            return {"status": "ready", "deadline": item["deadline"]["S"], "cleanup_at": item["cleanup_at"]["S"]}
         if not terminal and time.monotonic() - started > STARTUP_RESERVE:
             raise Refused("startup still pending; cleanup remains armed, use live-status")
         time.sleep(5)
@@ -923,7 +1083,7 @@ def wait_for(controller: Controller, *, terminal: bool, expected_execution: str)
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["unpark", "test", "park", "status", "run", "close", "prune"])
+    parser.add_argument("action", choices=["init", "unpark", "test", "park", "status", "run", "close", "prune"])
     args = parser.parse_args(argv)
     controller: Controller | None = None
     try:
@@ -938,7 +1098,10 @@ def main(argv: list[str] | None = None) -> int:
                 "set LIVE_CONFIG to your private one-time operator configuration; see docs/runbooks/live-window.md"
             )
         controller = Controller(read_config(Path(config_path).expanduser()))
-        if args.action in {"close", "prune"}:
+        result: dict[str, Any]
+        if args.action == "init":
+            result = controller.initialize_ownership()
+        elif args.action in {"close", "prune"}:
             plan_path = os.environ.get("PLAN")
             result = live_retention.command(
                 controller,
@@ -964,9 +1127,13 @@ def main(argv: list[str] | None = None) -> int:
                 result["retention"] = try_closeout(controller)
         else:
             snap = controller.snapshot()
+            try:
+                session = {key: value for key, value in controller.ledger().items() if key != "callback_token"}
+            except live_ownership.OwnershipError as error:
+                session = {"ownership": "unverified", "detail": str(error)}
             result = {
                 "controls": {**snap, "alarms": [alarm["AlarmName"] for alarm in snap["alarms"]]},
-                "session": {key: value for key, value in controller.ledger().items() if key != "callback_token"},
+                "session": session,
                 "residual_costs": [
                     "Secrets Manager",
                     "DynamoDB storage/PITR",
@@ -999,7 +1166,7 @@ def main(argv: list[str] | None = None) -> int:
     ) as error:
         print(
             str(error)
-            if isinstance(error, (Refused, live_retention.RetentionError))
+            if isinstance(error, (Refused, live_retention.RetentionError, live_ownership.OwnershipError))
             else f"{type(error).__name__}: operation not confirmed; run live-status. No cleanup owner was cancelled.",
             file=sys.stderr,
         )

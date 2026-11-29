@@ -36,6 +36,70 @@ exercise or IAM repair. The first-use procedure below remains the setup and
 requalification reference; historical failed attempts retain their original
 outcomes.
 
+## Recovering uncertain ownership
+
+If `live-status` reports unverified ownership, hold new windows, closeouts
+and pruning. Keep a supervisor available. Preserve both table items, workflow
+inputs, versioned bundles and receipts. Keep callback tokens private.
+
+1. Pause all operator submissions, including retries from other terminals.
+   Inspect this state machine's executions and the control project's queued
+   and running builds. Correlate the generation, execution ARN, exact workflow
+   input and S3 bundle VersionId. Listings can lag. Confirm individual execution
+   and build results and identify the holder of any central Terraform lock.
+2. If an active or interrupted owner can be identified uniquely, preserve
+   its deadline and original bundle. A verified pair lets `live-park` ask
+   that owner to stop or recover a failed owner with a parking-only execution.
+   A missing or contradictory pair requires a separately reviewed
+   **parking-only** recovery. Keep activation and retirement on hold. A
+   backup, a newer upload, an expired deadline or an old callback token
+   cannot authorize resumption.
+   Losing only the current callback token leaves the owner and its stop flag
+   verifiable. A waiting workflow can then take until the original deadline
+   to park. Stay available through terminal and physical verification.
+   For a reviewed repair, record both observed item versions (including a
+   missing item), corroborated execution input and the exact bundle version.
+   Keep stop set, discard saved tokens and condition any repair on those
+   observations still holding. If the original workflow has ended, verify
+   its builds and lock are finished before reserving a parking-only successor.
+   If the owner cannot be established, escalate for separately authorized
+   manual fencing and keep the evidence.
+3. For terminal work, verify that no workflow or queued/running build can
+   still change controls. Check the Terraform lock, all four triggers disabled,
+   all five concurrency fences at zero, monitoring removed, retained work
+   classified and the pinned parking receipt where available. Review a fresh
+   parked plan. After execution history expires, an initialized parked owner
+   needs its immutable closeout bound to its execution and exact bundle.
+   If evidence conflicts or that proof is missing, keep the hold
+   and seek owner review. Preserve any restored table separately and never
+   replay its token or copy its owner into the live table.
+
+### First use and parked migration
+
+`make live-init` writes the two ownership records. Use it only in a separately
+authorized exclusive window after pausing old clients and verifying the
+reviewed workflow, operator permissions and parked controls. Finish active
+legacy windows with their original controller before the cutover. The
+callback workflow and the bundled controller must use the same protocol.
+
+For first use, initialization checks for an empty ledger, no workflow or
+build in progress, parked controls, and no previous execution or retained
+bundle, evidence or closeout version. For a legacy owner it requires the
+latest execution to be that owner, terminal success with the exact original
+input, and its pinned bundle. A competing upload at or after terminal closure
+requires review. Missing history, abandoned uploads or conflicting records
+can need manual reconciliation. An initialized deployment can repeat
+`live-init` to check its pair. The command cannot repair a broken pair.
+
+The operator needs transactional reads and updates of the two control items,
+permission to describe and list this state machine's executions, inspect its
+definition, list and inspect this project's builds, and read the control
+bucket's version inventory. The build uses its existing table-scoped
+`GetItem` and `UpdateItem` grants for the transactions. Check effective
+permissions at cutover. Record terminal execution/build identities and
+independent parked readback before allowing the next window. There is no
+time-to-recovery guarantee for an ambiguous owner. [DynamoDB transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html)
+
 ## Repeatable commands
 
 Set `LIVE_CONFIG` once to a private JSON file outside the repository, then use:

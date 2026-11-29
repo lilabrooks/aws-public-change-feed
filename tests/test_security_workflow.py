@@ -139,7 +139,8 @@ class SecurityWorkflowTests(unittest.TestCase):
                 "isolated_preflight_pitr_default": 2,
                 "scoped_test_identity": 1,
                 "operations_sns_topic_encryption": 2,
-                "unresolved_hardening": 6,
+                "live_control_ledger_pitr": 1,
+                "s3_server_access_logging": 5,
             },
         )
         self.assertEqual(sum(item["finding_count"] for item in baseline["classifications"]), 38)
@@ -171,7 +172,8 @@ class SecurityWorkflowTests(unittest.TestCase):
             "isolated_preflight_pitr_default": ("accepted_by_architecture", {"AWS-0024"}),
             "scoped_test_identity": ("accepted_test_boundary", {"AWS-0143"}),
             "operations_sns_topic_encryption": ("accepted_limitation", {"AWS-0095"}),
-            "unresolved_hardening": ("open", {"AWS-0024", "AWS-0089"}),
+            "live_control_ledger_pitr": ("accepted_limitation", {"AWS-0024"}),
+            "s3_server_access_logging": ("accepted_limitation", {"AWS-0089"}),
         }
         for classification in baseline["classifications"]:
             name = classification["class"]
@@ -182,6 +184,11 @@ class SecurityWorkflowTests(unittest.TestCase):
                 if name == "isolated_preflight_pitr_default":
                     for finding in classification["findings"]:
                         self.assertEqual({item["scan_root"] for item in finding["occurrences"]}, {"preflight"})
+                if name == "live_control_ledger_pitr":
+                    self.assertEqual(
+                        classification["findings"][0]["occurrences"],
+                        [{"scan_root": "live-control", "path": "infra/live-control/main.tf", "count": 1}],
+                    )
 
     def test_terraform_baseline_occurrences_use_scanned_sources(self) -> None:
         _, root_paths, findings, _ = comparator.load_baseline(BASELINE_PATH)
@@ -195,6 +202,20 @@ class SecurityWorkflowTests(unittest.TestCase):
             {
                 ("central", "HIGH", "infra/central/sns.tf"): 1,
                 ("preflight", "HIGH", "infra/central/sns.tf"): 1,
+            },
+        )
+        self.assertEqual(
+            {
+                (root, severity, path): count
+                for (root, rule, severity, path), count in findings.items()
+                if rule == "AWS-0089"
+            },
+            {
+                ("bootstrap", "LOW", "infra/bootstrap/main.tf"): 1,
+                ("bootstrap", "LOW", "infra/bootstrap/concurrency.tf"): 1,
+                ("central", "LOW", "infra/central/s3.tf"): 1,
+                ("preflight", "LOW", "infra/central/s3.tf"): 1,
+                ("live-control", "LOW", "infra/live-control/main.tf"): 1,
             },
         )
         scanned_sources = {
