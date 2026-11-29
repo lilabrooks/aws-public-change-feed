@@ -80,6 +80,12 @@ deletion. Closeout and pruning failures must never obstruct parking. The
 control ledger has no TTL. Only incomplete multipart uploads use an age-only
 one-day lifecycle rule; application retention and PITR remain unchanged.
 
+At an exclusive parked cutover, the proposed controller can adopt a legacy
+owner after execution history expires. It requires the owner's verified
+closeout and the exact source bundle and parking receipt versions it names.
+Any other closeout uploaded at or after that receipt's S3 timestamp leaves
+the last owner uncertain and blocks adoption. [ADR-031](../../adr/031-live-window-owner-recovery.md)
+
 ## Resource ownership and cost tags
 
 Every resource that supports `tags` in its locked Terraform provider receives
@@ -170,6 +176,33 @@ the [operations runbook](../../runbooks/operations.md#alarm-delivery-failure)
 and reassess affected live-control receipts under [#205](https://github.com/lilabrooks/aws-public-change-feed/issues/205).
 SNS decrypts the body before email delivery. Subjects and delivered email fall
 outside topic encryption. [SNS key permissions](https://docs.aws.amazon.com/sns/latest/dg/sns-key-management.html) · [Encryption scope](https://docs.aws.amazon.com/sns/latest/dg/sns-server-side-encryption.html) · [Hardening decisions in #217](https://github.com/lilabrooks/aws-public-change-feed/issues/217)
+
+## S3 access records and live-control ledger recovery
+
+On November 29, 2026, the owner deferred S3 server access logging for the
+Terraform state and concurrency-test buckets, the dev and isolated preflight
+configuration buckets, and the live-control bundle and evidence bucket. A
+release receipt identifies the bytes read during a promotion. Someone else
+can download the same object without creating an object version or receipt.
+Organization-wide CloudTrail coverage for S3 object requests is unverified.
+
+Revisit before granting access to more operators or when an audit requires
+identifying object readers. Check existing CloudTrail data events first.
+If server logs are needed, start with state, config, and control. Use a
+private log bucket in the same account and Region, restrict delivery by
+source bucket and account, and limit reads to incident investigators.
+Review a 90-day retention period against the audit requirement. Direct S3
+delivery is free. Stored logs and analysis incur charges, and delivery is
+best effort. [S3 server access logs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ServerLogs.html) · [S3 object data events](https://docs.aws.amazon.com/AmazonS3/latest/userguide/enable-cloudtrail-logging-for-s3.html)
+
+The owner also deferred point-in-time recovery (PITR) for the supervised dev
+live-control table. Deletion protection covers the table. An accidental item
+overwrite or deletion can still destroy the record of who owns cleanup.
+Revisit before unattended operation or when recovery of a historical row is
+required. ADR-027 continues to require 35-day PITR for both central state
+tables. A future restore would create a separate table. Its owner and callback
+data could already be stale, so use it only as evidence during reconciliation.
+[DynamoDB restore behavior](https://docs.aws.amazon.com/amazondynamodb/latest/APIReference/API_RestoreTableToPointInTime.html) · [Proposed ownership check](../../adr/031-live-window-owner-recovery.md) · [Ownership recovery](../../runbooks/live-window.md#recovering-uncertain-ownership)
 
 ## Stored credential representation
 

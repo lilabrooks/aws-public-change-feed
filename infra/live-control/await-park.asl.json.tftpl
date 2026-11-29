@@ -1,0 +1,41 @@
+{
+  "Type": "Task",
+  "QueryLanguage": "JSONata",
+  "Resource": "arn:aws:states:::aws-sdk:dynamodb:updateItem.waitForTaskToken",
+  "TimeoutSeconds": "{% $max([1, $floor(($toMillis($states.input.cleanup_at) - $millis()) / 1000)]) %}",
+  "Arguments": {
+    "TableName": "${table_name}",
+    "Key": {"id": {"S": "dev-owner"}},
+    "UpdateExpression": "SET callback_token = :token",
+    "ConditionExpression": "generation = :generation AND #owner = :execution AND #stop = :no",
+    "ExpressionAttributeNames": {"#owner": "execution", "#stop": "stop"},
+    "ExpressionAttributeValues": {
+      ":token": {"S": "{% $states.context.Task.Token %}"},
+      ":generation": {"S": "{% $states.input.operation %}"},
+      ":execution": {"S": "{% $states.context.Execution.Id %}"},
+      ":no": {"Bool": false}
+    }
+  },
+  "Output": "{% $states.input %}",
+  "Retry": [
+    {
+      "ErrorEquals": ["DynamoDb.TransactionConflictException"],
+      "IntervalSeconds": 1,
+      "BackoffRate": 2,
+      "MaxAttempts": 3
+    }
+  ],
+  "Catch": [
+    {
+      "ErrorEquals": ["States.Timeout", "DynamoDb.ConditionalCheckFailedException"],
+      "Next": "Park",
+      "Output": "{% $states.input %}"
+    },
+    {
+      "ErrorEquals": ["States.ALL"],
+      "Next": "ParkAfterFailure",
+      "Output": "{% $states.input %}"
+    }
+  ],
+  "Next": "Park"
+}

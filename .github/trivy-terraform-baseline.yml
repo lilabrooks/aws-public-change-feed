@@ -143,16 +143,14 @@ classifications:
             path: infra/central/sns.tf
             count: 1
 
-  - class: unresolved_hardening
-    status: open
-    finding_count: 6
+  - class: live_control_ledger_pitr
+    status: accepted_limitation
+    finding_count: 1
     rationale: >-
-      S3 access logging and live-control ledger PITR
-      are not established by the current architecture. ADR-030's retained
-      ownership ledger is not covered by the isolated preflight PITR exception;
-      deletion protection and no TTL do not establish point-in-time recovery.
-      These findings remain open pending separate infrastructure decisions.
-      L-62 tracks them: https://github.com/lilabrooks/aws-public-change-feed/issues/217.
+      The owner deferred PITR for the supervised dev ownership ledger. Its
+      prior contents may be unrecoverable after an item overwrite or deletion.
+      Revisit before unattended operation or when historical row recovery is
+      required. ADR-027 still requires PITR on the central state tables.
     findings:
       - id: AWS-0024
         severity: MEDIUM
@@ -160,6 +158,16 @@ classifications:
           - scan_root: live-control
             path: infra/live-control/main.tf
             count: 1
+
+  - class: s3_server_access_logging
+    status: accepted_limitation
+    finding_count: 5
+    rationale: >-
+      The owner deferred server access logging for the state, concurrency-test,
+      dev and preflight config, and live-control buckets. Versioned objects and
+      receipts leave individual readers unattributed. Review existing object
+      data-event coverage before expanding access or requiring an access audit.
+    findings:
       - id: AWS-0089
         severity: LOW
         occurrences:

@@ -36,6 +36,98 @@ exercise or IAM repair. The first-use procedure below remains the setup and
 requalification reference; historical failed attempts retain their original
 outcomes.
 
+## Recovering uncertain ownership
+
+If `live-status` reports unverified ownership, hold new windows, closeouts
+and pruning. Keep a supervisor available. Preserve both table items, workflow
+inputs, versioned bundles and receipts. Keep callback tokens private.
+
+1. Pause all operator submissions, including retries from other terminals.
+   Inspect this state machine's executions and the control project's queued
+   and running builds. Correlate the generation, execution ARN, exact workflow
+   input and S3 bundle VersionId. Listings can lag. Confirm individual execution
+   and build results and identify the holder of any central Terraform lock.
+2. If an active or interrupted owner can be identified uniquely, preserve
+   its deadline and original bundle. A verified pair lets `live-park` ask
+   that owner to stop or recover a failed owner with a parking-only execution.
+   A missing or contradictory pair requires a separately reviewed
+   **parking-only** recovery. Keep activation and retirement on hold. A
+   backup, a newer upload, an expired deadline or an old callback token
+   cannot authorize resumption.
+   Losing only the current callback token leaves the owner and its stop flag
+   verifiable. A waiting workflow can then take until the original deadline
+   to park. Stay available through terminal and physical verification.
+   If an old workflow writes its token into the primary `dev` row, the
+   deadline build also refuses ownership before fencing. Check controls
+   immediately. Arrange separately authorized manual fencing if they are
+   live and the owner cannot be verified.
+   For a reviewed repair, record both observed item versions (including a
+   missing item), corroborated execution input and the exact bundle version.
+   Keep stop set, discard saved tokens and condition any repair on those
+   observations still holding. If the original workflow has ended, verify
+   its builds and lock are finished before reserving a parking-only successor.
+   If the owner cannot be established, escalate for separately authorized
+   manual fencing and keep the evidence.
+3. For terminal work, verify that no workflow or queued/running build can
+   still change controls. Check the Terraform lock, all four triggers disabled,
+   all five concurrency fences at zero, monitoring removed, retained work
+   classified and the pinned parking receipt where available. Review a fresh
+   parked plan. After execution history expires, a parked owner needs its
+   immutable closeout bound to its execution and exact bundle.
+   If evidence conflicts or that proof is missing, keep the hold
+   and seek owner review. Preserve any restored table separately and never
+   replay its token or copy its owner into the live table.
+
+### First use and parked migration
+
+`make live-init` writes the two ownership records. Use it only in a separately
+authorized exclusive window after pausing old clients and verifying the
+reviewed workflow, operator permissions and parked controls. Finish active
+legacy windows with their original controller before the cutover. Keep the
+workflow stable through submission. The operator client checks the deployed
+`AwaitPark` state at initialization and before a new or retried activation.
+
+For first use, initialization checks for an empty ledger, no workflow or
+build in progress, parked controls, and no previous execution or retained
+bundle, evidence or closeout version. For a parked legacy owner, the latest
+listed execution must match the row. Its individual lookup must confirm
+success with the exact stored input.
+
+If the listing is empty and the individual lookup reports
+`ExecutionDoesNotExist`, use the same `make live-init` command. It reads the
+single version of the owner's immutable closeout and checks the generation,
+execution ARN, successful outcome and exact source bundle. It looks up the
+exact parking receipt version named in the closeout. A missing receipt or one
+that postdates its own closeout blocks adoption. So does any other closeout
+uploaded at or after the receipt's S3 timestamp, even if its bundle has been
+pruned. An operator can capture the original owner's closeout after a later
+window has finished. Exact input bytes can only be compared while execution
+history is available.
+
+Both legacy paths require the pinned bundle version to remain in S3. Any
+other bundle uploaded at or after that version, even during the same run,
+requires reconciliation. A failed execution, conflicting evidence or a
+missing proof leaves the ledger untouched.
+Repeating `live-init` checks an initialized pair and its callback definition.
+
+The operator needs transactional reads and updates of the two control items,
+permission to describe and list this state machine's executions, inspect its
+definition, list and inspect this project's builds, and read the control
+bucket's version inventory. The build uses its existing table-scoped
+`GetItem` and `UpdateItem` grants for the transactions. Check effective
+permissions at cutover. Check that `DescribeExecution` preserves the input
+bytes for a retained execution when available. Record terminal execution
+and build identities and independent parked readback before allowing the
+next window. Recovery time depends on resolving any conflicting evidence. [DynamoDB transaction permissions](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis-iam.html)
+
+A transaction conflict can cancel an operator's paired read or interrupt
+callback registration. The controller retries the entire read up to three
+times. The workflow retries a conflicting registration after 1, 2 and 4
+seconds. Its timeout expression uses the original `cleanup_at`.
+If stop has committed, the condition sends it straight to parking.
+Repeated registration conflicts still trigger failure cleanup. Inspect
+terminal failures while execution history is available. [DynamoDB transaction conflicts](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transaction-apis.html#transaction-conflict-handling)
+
 ## Repeatable commands
 
 Set `LIVE_CONFIG` once to a private JSON file outside the repository, then use:
@@ -655,7 +747,9 @@ and zero approximate queue counts. A recovered build failure can qualify when
 the session itself succeeds. These checks do not prove Lambda's async queue
 empty. Closeout stores an immutable exact-version manifest in `closeouts/`.
 Capture it before AWS execution history expires (normally 90 days); without it,
-the objects remain retained. A closeout failure does not block parking or unpark.
+the objects remain retained. Parking proceeds if closeout capture fails.
+Once execution history expires, a missing closeout prevents a parked
+owner from authorizing another window.
 
 When useful, preview retirement using a new private output path:
 
@@ -692,12 +786,12 @@ bucket `s3:ListBucketVersions`, exact-object `s3:GetObjectVersion`, closeout-pre
 also required. The cleanup build role has no closeout-write or prune permission.
 Keep that separation when reviewing operator access.
 
-References verified: 2026-09-07.
+References verified: 2026-11-29.
 
 - [EventBridge target permissions](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-use-resource-based.html)
 - [EventBridge PutRule and tag authorization](https://docs.aws.amazon.com/eventbridge/latest/APIReference/API_PutRule.html)
 - [EventBridge actions and request-tag condition keys](https://docs.aws.amazon.com/service-authorization/latest/reference/list_events.html)
-- [Pinned provider rule-update implementation](https://github.com/hashicorp/terraform-provider-aws/blob/v6.58.0/internal/service/events/rule.go)
+- [Pinned provider rule-update implementation](https://raw.githubusercontent.com/hashicorp/terraform-provider-aws/v6.58.0/internal/service/events/rule.go)
 - [Step Functions events](https://docs.aws.amazon.com/step-functions/latest/dg/eventbridge-integration.html)
 - [Execution-history retention](https://docs.aws.amazon.com/step-functions/latest/dg/service-quotas.html)
 - [Incomplete multipart lifecycle](https://docs.aws.amazon.com/AmazonS3/latest/userguide/mpu-abort-incomplete-mpu-lifecycle-config.html)

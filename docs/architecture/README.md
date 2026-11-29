@@ -75,6 +75,7 @@ in the [readiness assessment](../evidence/m3-production-readiness-assessment-202
 - [ADR-028: Separate CloudTrail evidence for DynamoDB restore identity](../adr/028-separate-cloudtrail-evidence-for-dynamodb-restore-identity.md)
 - [ADR-029: Lambda package provenance and entrypoint proof](../adr/029-lambda-package-provenance-and-entrypoint-proof.md)
 - [ADR-030: Bounded live windows and Terraform parking](../adr/030-bounded-live-windows-and-terraform-parking.md)
+- [ADR-031: Verifying the live-window owner after ledger loss (proposed)](../adr/031-live-window-owner-recovery.md)
 
 The accepted [live-window operator workflow](../runbooks/live-window.md) bundles
 bounded activation, live testing, and Terraform parking. It preserves retained

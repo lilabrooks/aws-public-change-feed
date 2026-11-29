@@ -95,6 +95,14 @@ and this result does not widen the M3 production-readiness boundary.
 The owner has deferred encryption at rest for operations SNS messages in dev
 and isolated preflight. [Scope and review triggers](architecture/specification/05-security-and-operations.md#operations-sns-topic-encryption)
 
+S3 server access logging and point-in-time recovery for the live-control ledger
+are also deferred during supervised dev use. An object read can leave no
+project audit record, and the exact contents of a lost owner row may be
+unrecoverable. [Decisions and review triggers](architecture/specification/05-security-and-operations.md#s3-access-records-and-live-control-ledger-recovery) · [Operator recovery procedure](runbooks/live-window.md#recovering-uncertain-ownership)
+
+The proposed paired ownership check has offline coverage. Adopting it in dev
+requires a separately authorized parked cutover and supervised verification.
+
 **Offline maintenance readiness.**
 [M5](https://github.com/lilabrooks/aws-public-change-feed/milestone/6) is
 complete. Its four repository-only changes reject credential-bearing rewrites

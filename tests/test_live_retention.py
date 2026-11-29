@@ -348,6 +348,7 @@ class RetentionTests(unittest.TestCase):
             + "))\n}\n"
         )
         with tempfile.TemporaryDirectory() as directory:
+            shutil.copy(live.CALLBACK_TEMPLATE, directory)
             (Path(directory) / "main.tf").write_text(header + locals_source + "\nlocals {\n" + definition + "\n}\n")
             environment = {key: value for key, value in os.environ.items() if key != "TF_DATA_DIR"}
             result = subprocess.run(
@@ -361,6 +362,9 @@ class RetentionTests(unittest.TestCase):
                 env=environment,
             )
         rendered = json.loads(json.loads(result.stdout))
+        self.controller.config["table"] = prefix
+        self.states.describe_state_machine.return_value = {"definition": json.dumps(rendered)}
+        live.Controller.verify_callback_workflow(self.controller)
         states = rendered["States"]
         for name in ["Park", "ParkAfterFailure"]:
             self.assertEqual(states[name]["Retry"][0]["MaxAttempts"], live.BUDGET["park_retry_attempts"])

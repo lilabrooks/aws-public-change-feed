@@ -12,7 +12,9 @@ TFLINT_CONFIG := $(CURDIR)/.tflint.hcl
 TERRAFORM_ROOTS := infra/bootstrap infra/central infra/preflight infra/live-control
 export LIVE_CONFIG WINDOW CASE PLAN APPLY
 
-.PHONY: live-test live-unpark live-park live-status live-close live-prune
+.PHONY: live-init live-test live-unpark live-park live-status live-close live-prune
+live-init:
+	$(PYTHON) scripts/live_window.py init
 live-test:
 	$(PYTHON) scripts/live_window.py test
 live-unpark:

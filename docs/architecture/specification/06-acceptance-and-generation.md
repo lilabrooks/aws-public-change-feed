@@ -36,6 +36,20 @@ checks without repeating the accepted matching, recovery, or load cohorts:
 - Exercise stop before and after callback registration, repeated unpark/park,
   uncertain execution submission, and failed parking retries. Neither early
   stop nor a lost local waiter may cancel the durable cleanup owner.
+- Exercise missing and rewound owner records, including a lost stop within
+  one generation. Check start, parked success, callback delivery and pruning
+  through their operator paths. A prior parked row must never make `live-park`
+  report success while its successor holds a reservation awaiting submission.
+  Exercise first use, legacy adoption before and after execution-history
+  expiry, competing claims, exact reservation retries and parking-only takeover
+  offline. Expired legacy adoption requires a uniquely attributable closeout,
+  its retained bundle and parking receipt versions, and no evidence of a later
+  owner. Capture the first window's closeout after its successor's, prune the
+  successor's bundle, and verify that the surviving closeout blocks adoption
+  before either ownership write. Exercise conflicting reads and callback
+  registration, and refuse a changed `AwaitPark` definition before reserving
+  or resubmitting an activation.
+  A supervised cutover still needs deployed workflow, IAM and parking evidence.
 - Interrupt a local test and fail its best-effort early-park request with provider
   and unexpected exceptions. Require exit 130, a fixed warning, and no private
   message or traceback. Interrupting unpark must not request early parking.
@@ -148,7 +162,10 @@ and are not reported as passing.
   While the [operations SNS topic limitation](05-security-and-operations.md#operations-sns-topic-encryption)
   applies, retain one HIGH `AWS-0095` finding for `infra/central/sns.tf` in
   each of the central and preflight scans.
-  Open hardening findings remain explicit. Source scans do not
+  The supervised-dev limitations retain five LOW `AWS-0089` occurrences
+  across bootstrap (two), central, preflight and live-control, and one MEDIUM
+  `AWS-0024` on the live-control table. Its disposition is separate from the
+  two preflight occurrences. Source scans do not
   establish applied IAM permissions, encryption, recovery, or lifecycle state.
 
 ## Contract acceptance
