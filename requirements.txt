@@ -12,13 +12,13 @@
 # `boto3.client` on its own. `boto3` is pinned rather than `botocore` because
 # every caller constructing that client needs it and boto3 pins a compatible
 # botocore in turn.
-boto3==1.43.121
+boto3==1.44.13
 #
 # The release loader parses `config.yaml` at runtime, so PyYAML joins it. The
 # audit that added the boto3 pin found that entry missing because the adapter
 # imported botocore lazily; this one is a module-level import in `loading.py`
 # and is declared with the code that needs it.
-PyYAML==6.0.3
+PyYAML==6.0.4
 # Runtime release loading validates the fetched document bodies against the
 # same owned schemas used before publication. Pointer metadata alone cannot
 # make incompatible or extended document bytes safe to evaluate.
