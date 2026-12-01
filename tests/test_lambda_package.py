@@ -189,7 +189,7 @@ class LambdaPackageTests(unittest.TestCase):
         expected = {
             "builder_contract_sha256": "355323a1b2179ac6875d606337eb21fb4ebb78bd98dcf70e5958305b2945f8ed",
             "contract_version": 1,
-            "requirements_lambda_sha256": "ee375087875a818076d72a7c6399422904b62cddefbbf9437e9aead57651d54a",
+            "requirements_lambda_sha256": "c351c3d59f8e619953dcb90271dee5d6d7acacbef192e207800723b440ab3a7c",
             "runtime_entrypoints": [
                 "aws_public_change_feed.dispatcher_runtime.lambda_handler",
                 "aws_public_change_feed.recovery_runtime.lambda_handler",
@@ -258,7 +258,7 @@ class LambdaPackageTests(unittest.TestCase):
 
         self.assertFalse(body.endswith(b"\n"))
         self.assertEqual(
-            hashlib.sha256(body).hexdigest(), "4507c5dd3a00f1a0c1b8250fd7c68b86cdfdf2eae62975dd3a6cd8dbd8f857ec"
+            hashlib.sha256(body).hexdigest(), "bc56be0747e611e2e794c760b61e2ac4fbb69e7d28c54276f4482a8d8fde8c04"
         )
 
     def test_archive_bytes_are_reproducible_and_have_fixed_metadata(self):
