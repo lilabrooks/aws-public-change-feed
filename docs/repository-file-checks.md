@@ -1,6 +1,6 @@
 # Repository checks
 
-This is the inventory of recurring local and CI checks in the repository. It covers every check target in the [Makefile](../Makefile), the 4 workflows under [`.github/workflows/`](../.github/workflows/), security scans, and the live checks kept outside the normal gate.
+This is the inventory of recurring local and CI checks in the repository. It covers every check target in the [Makefile](../Makefile), the 5 workflows under [`.github/workflows/`](../.github/workflows/), security scans, and the live checks kept outside the normal gate.
 
 Run the local umbrella check with:
 
@@ -144,7 +144,11 @@ The Pages workflow runs this validator again before upload and deployment. Dedic
 
 ## Security checks
 
-Security CI is defined in [`.github/workflows/security.yml`](../.github/workflows/security.yml). It runs on pull requests and every Monday at 08:17 UTC.
+[CodeQL advanced setup](../.github/workflows/codeql.yml) scans GitHub Actions and Python without building the project. The `pull_request` trigger covers all changes targeting `main`, including Dependabot updates. Keep default setup off and preserve the job names `Analyze (actions)` and `Analyze (python)`. Branch protection requires both jobs. A neutral CodeQL summary alone leaves them missing.
+
+To verify a Dependabot update, check the original bot commit before pushing to its branch. Both jobs should run under [the tracked workflow](../.github/workflows/codeql.yml) and upload separate `/language:actions` and `/language:python` results. A maintainer push changes the triggering actor and cannot establish that the original event worked.
+
+Trivy CI is defined in [`.github/workflows/security.yml`](../.github/workflows/security.yml). It runs on pull requests and every Monday at 08:17 UTC.
 
 | Check | Scope | Failure rule |
 | --- | --- | --- |
@@ -160,7 +164,7 @@ Security CI is defined in [`.github/workflows/security.yml`](../.github/workflow
 
 Dependabot checks pip and GitHub Actions dependencies monthly and proposes grouped updates. It is maintenance automation rather than a pass/fail check. [`SECURITY.md`](../SECURITY.md) is the reporting policy; the file does not define another scanner.
 
-The repository does not configure Bandit, Semgrep, CodeQL, Checkov, tfsec, pip-audit, Safety, Gitleaks, detect-secrets, an SBOM generator, a license scanner, or a container-image scan.
+The repository does not configure Bandit, Semgrep, Checkov, tfsec, pip-audit, Safety, Gitleaks, detect-secrets, an SBOM generator, a license scanner, or a container-image scan.
 
 ## TOML, HCL, lock files, and plain text
 
@@ -178,7 +182,7 @@ The repository does not configure Bandit, Semgrep, CodeQL, Checkov, tfsec, pip-a
 
 `make whitespace` runs `git diff --check HEAD` against the working tree. When `CHECK_DIFF_BASE` is set, it also checks the committed `CHECK_DIFF_BASE...CHECK_DIFF_HEAD` range. This catches whitespace errors in YAML, Terraform, JSON, Markdown, and every other tracked text format. CI supplies the pull-request base and head SHAs.
 
-The online and Trivy checks stay outside the local umbrella command:
+The Trivy and CodeQL scans run in CI. Run the online reference check separately with
 
 ```bash
 make references-online
@@ -186,7 +190,7 @@ make references-online
 
 ## CI workflow map
 
-The 4 workflows fan out by trigger. Pull requests run quality, references, and security; scheduled jobs split security and external-reference checks across 2 Monday runs; a relevant push to `main` runs the Pages path.
+Pull requests to `main` run quality, references, Trivy, and CodeQL. Monday schedules cover Trivy and external references. CodeQL runs again on Friday and after each push to `main`. Pages deploys only for relevant pushes or manual dispatch.
 
 ```mermaid
 flowchart TD
@@ -194,7 +198,12 @@ flowchart TD
     manual[Manual dispatch of a selected workflow]
     security_schedule[Monday 08:17 UTC]
     reference_schedule[Monday 13:17 UTC]
-    main_push[Relevant push to main]
+    codeql_schedule[Friday 06:22 UTC]
+    main_push[Push to main]
+
+    subgraph codeql[CodeQL]
+        analyses[Analyze GitHub Actions and Python in separate jobs]
+    end
 
     subgraph quality[Repository quality]
         quality_validate[Validate job<br/>Lambda build + isolated imports<br/>site sync on PR + make check<br/>ADR index/count contract<br/>Terraform 1.15.8]
@@ -224,6 +233,7 @@ flowchart TD
     pull_request --> reference_pr
     pull_request --> security_files
     pull_request --> security_terraform
+    pull_request -->|to main| analyses
 
     manual -->|quality| quality_validate
     manual -->|quality| quality_minimum
@@ -235,7 +245,9 @@ flowchart TD
     security_schedule --> security_terraform
     reference_schedule --> reference_local
     reference_schedule --> reference_online
-    main_push --> pages_validate
+    codeql_schedule --> analyses
+    main_push --> analyses
+    main_push -->|relevant changes| pages_validate
 ```
 
 GitHub receives separate results from these jobs. The tracked workflows contain 0 aggregate result jobs.
@@ -245,6 +257,7 @@ GitHub receives separate results from these jobs. The tracked workflows contain 
 | [Repository quality](../.github/workflows/quality.yml) | Pull request or manual dispatch | Python 3.12 setup, Lambda target ZIP build and isolated handler imports, diff-aware public-page sync on pull requests, `make check` with the ADR index/count contract and Terraform 1.15.8 required, then a separate Terraform 1.10.0 and TFLint 0.64.0 job with both tools required. |
 | [Reference links](../.github/workflows/reference-links.yml) | Pull request, weekly schedule, or manual dispatch | Local reference validation on every run; Lychee on Markdown-changing pull requests and on scheduled or manual sweeps. |
 | [Repository security](../.github/workflows/security.yml) | Pull request or weekly schedule | Trivy dependency, secret, and root-scoped Terraform scans plus exact baseline comparison. |
+| [CodeQL](../.github/workflows/codeql.yml) | Pull request to `main`, push to `main`, or weekly schedule | Separate Actions and Python analyses with the default query suite. |
 | [Deploy GitHub Pages](../.github/workflows/pages.yml) | Relevant push to `main` or manual dispatch | Public-site and ADR index/count validation before Pages upload and deployment. |
 
 All workflow `uses:` values are full commit SHAs with readable version comments, and `make test` enforces that contract.
