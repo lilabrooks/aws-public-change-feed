@@ -1,10 +1,10 @@
-boto3==1.44.13
+boto3==1.45.9
 jsonschema==4.26.0
-moto[s3]==5.2.6
-mypy==2.4.1
-PyYAML==6.0.4
+moto[s3]==5.2.7
+mypy==2.5.0
+PyYAML==6.0.5
 referencing==0.37.0
-ruff==0.17.6
-types-jsonschema==4.26.0.20261006
-types-PyYAML==6.0.12.20261122
+ruff==0.17.8
+types-jsonschema==4.26.0.20261224
+types-PyYAML==6.0.12.20261226
 yamllint==1.38.0
