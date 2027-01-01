@@ -957,7 +957,9 @@ class NonSlackPathsTests(WorkerFixture):
         self.assertEqual(result.state, "queued")
         self.assertEqual(self.sender.calls, [])
 
-    def stale_lease_losing_to(self, winner_status, **winner_fields):
+    def stale_lease_losing_to(
+        self, winner_status: str, *, next_action_at: int | None = None, expires_at: int | None = None
+    ) -> WorkerResult:
         """A stale lease whose unknown write loses to a real transition.
 
         The previous version of this test stubbed the write to fail without
@@ -983,7 +985,8 @@ class NonSlackPathsTests(WorkerFixture):
                 status=winner_status,
                 attempt_id=None,
                 lease_expires_at=None,
-                **{"next_action_at": None, **winner_fields},
+                next_action_at=next_action_at,
+                expires_at=expires_at,
             )
             return False
 

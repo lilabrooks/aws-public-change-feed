@@ -12,6 +12,6 @@ PyYAML==6.0.5
 referencing==0.37.0
 rpds-py==2026.12.2
 s3transfer==0.19.5
-six==1.17.0
 typing-extensions==4.16.0
+tzdata==2026.6
 urllib3==2.8.1
