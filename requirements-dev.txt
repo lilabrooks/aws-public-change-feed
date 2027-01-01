@@ -6,5 +6,5 @@ PyYAML==6.0.5
 referencing==0.37.0
 ruff==0.17.8
 types-jsonschema==4.26.0.20261224
-types-PyYAML==6.0.12.20261226
+types-PyYAML==6.0.12.20261229
 yamllint==1.38.0
