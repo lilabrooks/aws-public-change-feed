@@ -549,13 +549,13 @@ class TransientVersusPermanentTests(unittest.TestCase):
         """The provider answered, so the next read returns the same thing."""
 
         cases = (
-            ("secrets non-mapping", *secrets_reader(response=["SecretString"])),
-            ("secrets binary", *secrets_reader(response={"SecretBinary": b"\x00"})),
-            ("secrets non-text", *secrets_reader(response={"SecretString": 12345})),
-            ("ssm no parameter", *ssm_reader(response={})),
-            ("ssm wrong type", *ssm_reader(response={"Parameter": {"Value": "v", "Type": "String"}})),
+            ("secrets non-mapping", secrets_reader(response=["SecretString"])),
+            ("secrets binary", secrets_reader(response={"SecretBinary": b"\x00"})),
+            ("secrets non-text", secrets_reader(response={"SecretString": 12345})),
+            ("ssm no parameter", ssm_reader(response={})),
+            ("ssm wrong type", ssm_reader(response={"Parameter": {"Value": "v", "Type": "String"}})),
         )
-        for label, reader, _ in cases:
+        for label, (reader, _) in cases:
             with self.subTest(label=label):
                 with self.assertRaises(CredentialReadError):
                     reader.read(SECRET_ID)
