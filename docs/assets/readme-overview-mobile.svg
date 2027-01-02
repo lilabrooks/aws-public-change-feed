@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="740" viewBox="0 0 320 592" role="img" aria-labelledby="title desc">
+  <title id="title">AWS feeds to Slack</title>
+  <desc id="desc">The watcher normalizes approved AWS feeds. Matches are routed and recorded in DynamoDB. SQS FIFO carries due work to a Slack worker. The worker records outcomes in DynamoDB, where the reconciler also updates retries and expired leases.</desc>
+  <rect width="320" height="592" rx="14" fill="#0B1220"/>
+  <g text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" fill="#D6DFEB">
+    <text x="160" y="28" font-size="23" font-weight="700" fill="#F4F7FB">AWS feeds to Slack</text>
+
+    <g fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path stroke="#65B7FF" d="M160 96v14m-5-5 5 5 5-5"/>
+      <path stroke="#B69DF8" d="M160 170v14m-5-5 5 5 5-5"/>
+      <path stroke="#56D6A3" d="M160 244v14m-5-5 5 5 5-5M160 318v14m-5-5 5 5 5-5"/>
+      <path stroke="#FFCB6B" d="M160 392v14m-5-5 5 5 5-5"/>
+      <path stroke="#FFCB6B" d="M288 448h18V290h-15m6-6-6 6 6 6"/>
+      <path stroke="#FF7B92" d="M32 542H14V290h15m-6-6 6 6-6 6"/>
+    </g>
+
+    <g stroke-width="2">
+      <rect x="32" y="40" width="256" height="56" rx="10" fill="#173653" stroke="#65B7FF"/>
+      <rect x="32" y="114" width="256" height="56" rx="10" fill="#312A55" stroke="#B69DF8"/>
+      <rect x="32" y="188" width="256" height="56" rx="10" fill="#312A55" stroke="#B69DF8"/>
+      <rect x="32" y="262" width="256" height="56" rx="10" fill="#21483B" stroke="#56D6A3" stroke-width="3"/>
+      <rect x="32" y="336" width="256" height="56" rx="10" fill="#21483B" stroke="#56D6A3"/>
+      <rect x="32" y="410" width="256" height="76" rx="10" fill="#62491B" stroke="#FFCB6B"/>
+      <rect x="32" y="504" width="256" height="76" rx="10" fill="#4A2331" stroke="#FF7B92"/>
+    </g>
+
+    <g font-weight="700" font-size="20" fill="#F7FAFE">
+      <text x="160" y="63">Approved feeds</text>
+      <text x="160" y="137">Watcher</text>
+      <text x="160" y="211">Match + route</text>
+      <text x="160" y="285">DynamoDB</text>
+      <text x="160" y="359">SQS FIFO</text>
+      <text x="160" y="433">Slack delivery</text>
+      <text x="160" y="527">Recovery reconciler</text>
+    </g>
+    <text x="160" y="85">AWS RSS + Atom</text>
+    <text x="160" y="159">Fetch + normalize</text>
+    <text x="160" y="233">Service · risk · profile</text>
+    <text x="160" y="307">Candidate + outbox</text>
+    <text x="160" y="381">Due work by route</text>
+    <text x="160" y="454">Worker posts to Slack and</text>
+    <text x="160" y="475">records the outcome.</text>
+    <text x="160" y="548">Handles retries and</text>
+    <text x="160" y="569">expired leases.</text>
+  </g>
+</svg>
