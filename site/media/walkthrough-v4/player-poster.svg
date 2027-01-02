@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900"
+     role="img" aria-labelledby="title desc">
+  <title id="title">AWS Public Change Alerting</title>
+  <desc id="desc">From AWS feeds to Slack. A dotted line connects the RSS and Slack symbols.</desc>
+  <defs>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <circle cx="18" cy="18" r="2" fill="#2475b0"/>
+    </pattern>
+    <radialGradient id="shade">
+      <stop offset=".56" stop-color="#05101e"/>
+      <stop offset="1" stop-color="#05101e" stop-opacity=".35"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#007bc7" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#007bc7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="panel" x2="0" y2="1">
+      <stop stop-color="#10253e"/>
+      <stop offset="1" stop-color="#091728"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#3a5e85"/>
+      <stop offset="1" stop-color="#142d48"/>
+    </linearGradient>
+    <rect id="tile" x="-140" y="-140" width="280" height="280" rx="44"
+          fill="url(#panel)" stroke="url(#edge)" stroke-width="4"/>
+    <g id="signal">
+      <path d="M0 0H300" stroke="#0baafe" stroke-width="4"/>
+      <g fill="#6cddff">
+        <circle cx="72" cy="0" r="9"/>
+        <circle cx="110" cy="0" r="9"/>
+        <circle cx="148" cy="0" r="9"/>
+      </g>
+    </g>
+    <g id="slack-arm">
+      <rect x="-95" y="-45" width="90" height="40" rx="20"/>
+      <path d="M-5-55h-20a20 20 0 1 1 20-20Z"/>
+    </g>
+  </defs>
+
+  <rect width="1600" height="900" fill="#05101e"/>
+  <rect width="1600" height="900" fill="url(#grid)"/>
+  <rect width="1600" height="900" fill="url(#shade)"/>
+  <g text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="bold">
+    <text x="800" y="135" font-size="102" letter-spacing="-3" fill="white">AWS Public Change Alerting</text>
+    <text x="800" y="235" font-size="74" fill="#88e1ff">From AWS feeds to Slack</text>
+  </g>
+
+  <!-- The HTML player supplies the only play button at (800, 450). -->
+  <circle cx="800" cy="450" r="200" fill="url(#glow)"/>
+  <use href="#signal" transform="translate(500 450)"/>
+  <use href="#signal" transform="translate(1100 450) scale(-1 1)"/>
+  <g transform="translate(360 450)">
+    <use href="#tile"/>
+    <g fill="#46ccfa">
+      <circle cx="-62" cy="62" r="23"/>
+      <path d="M-82-82A164 164 0 0 1 82 82H52A134 134 0 0 0-82-52Z"/>
+      <path d="M-82-24A106 106 0 0 1 24 82H-6A76 76 0 0 0-82 6Z"/>
+    </g>
+  </g>
+  <g transform="translate(1240 450)">
+    <use href="#tile"/>
+    <use href="#slack-arm" fill="#36c5f0"/>
+    <use href="#slack-arm" fill="#2eb67d" transform="rotate(90)"/>
+    <use href="#slack-arm" fill="#ecb22e" transform="rotate(180)"/>
+    <use href="#slack-arm" fill="#e01e5a" transform="rotate(270)"/>
+  </g>
+</svg>

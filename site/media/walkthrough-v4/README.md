@@ -9,7 +9,7 @@ chapter metadata. The page has one player with `captions.vtt` and `chapters.vtt`
 ## Current edit and voice
 
 The opening explains route-scoped public AWS feed matching and the evidence
-stored with each candidate. The poster reads “Architecture, delivery, and
+stored with each candidate. The first frame reads “Architecture, delivery, and
 operations” without milestone badges. Ten SVG scenes retain the five Lambda
 roles, AWS service choices, live delivery and recovery counts, retention and
 replay controls, corpus limits, and scoped readiness conclusion. The final
@@ -19,7 +19,7 @@ links the governing specifications and evidence records.
 
 Scene 1 and scenes 9–10 use new narration. Scenes 2–8 retain their previous
 narration and duration; their decoded audio is assembled with the new clips
-before one AAC encode per rendition. The poster matches the first video frame.
+before one AAC encode per rendition. The opening frame also serves as the social preview.
 
 The voice setup is unchanged: Kokoro 0.9.4, `hexgrad/Kokoro-82M`, American
 English (`lang_code="a"`), `af_heart`, speed `1.0`, CPU inference, and 24 kHz
@@ -35,8 +35,10 @@ checked for every occurrence; this prevents the model from reading later
 instances as “aus.” The transcript and captions retain the spelling `AWS`.
 
 `scene-01.svg` through `scene-10.svg` are the editable frame sources.
-`poster.svg` supplies the PNG poster and matches scene 1. The
-[readiness diagram](../../readiness.svg) explains the same evidence review
+`poster.svg` supplies the social preview (`poster.png`) and matches scene 1.
+The [player poster](player-poster.svg) connects the feed and Slack icons.
+Its center and lower edge leave room for the play button and native controls.
+The [readiness diagram](../../readiness.svg) explains the same evidence review
 outside the video.
 
 The architecture slides embed official [AWS Architecture Icons](https://aws.amazon.com/architecture/icons/)
@@ -60,7 +62,7 @@ narration, text, and layout. Icons are embedded in the SVGs for offline renderin
 | 4:33.533 | Maintenance that preserves the contracts |
 
 FFmpeg 7.1 encoded the final files with fast-start MP4 metadata. `SHA256SUMS`
-binds both video renditions, captions, chapters, poster, and editable SVGs.
+binds both video renditions, captions, chapters, both posters, and editable SVGs.
 The [final assessment](../../../docs/evidence/m3-production-readiness-assessment-2026-09-06.md)
 and its linked operational records own the readiness evidence.
 
