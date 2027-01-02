@@ -197,6 +197,17 @@ class SiteValidatorTests(unittest.TestCase):
                     errors = validator.validate_repository(root)
                 self.assertTrue(any(f"digest mismatch for {name}" in error for error in errors))
 
+    def test_walkthrough_offers_playback_before_the_description(self):
+        page = (ROOT / "site/index.html").read_text(encoding="utf-8")
+        section = page.split('id="mvp-demo">', 1)[1].split("</section>", 1)[0]
+        heading = section.index("Watch the walkthrough (5:09)")
+        button = section.index('aria-label="Play walkthrough"')
+        player = section.index("<video")
+        description = section.index('class="compact-section-copy"')
+        self.assertLess(heading, button)
+        self.assertLess(button, player)
+        self.assertLess(section.index("</video>"), description)
+
     def test_a_second_unmarked_video_is_rejected(self):
         directory, root = self.make_repository()
         with directory:
