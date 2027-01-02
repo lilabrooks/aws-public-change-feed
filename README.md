@@ -9,9 +9,10 @@ AWS Public Change Alerting watches approved AWS RSS and Atom feeds for changes t
 
 Matches are **potentially relevant**. The service uses public announcements and static environment profiles; operators confirm actual account or resource impact with their existing AWS tools.
 
-[![Processing overview: approved AWS feeds pass through the watcher, matching and routing, DynamoDB, SQS FIFO, and Slack delivery; recovery writes back to DynamoDB.](docs/assets/readme-overview.svg)](https://lilabrooks.github.io/aws-public-change-feed/)
+[![Watch the AWS Public Change Alerting walkthrough with captions (5:09)](docs/assets/aws-walkthrough.png)](https://lilabrooks.github.io/aws-public-change-feed/#mvp-demo)
 
-[Open the system diagram, walkthrough, and generated Slack message.](https://lilabrooks.github.io/aws-public-change-feed/)
+[Watch the walkthrough with captions (5:09)](https://lilabrooks.github.io/aws-public-change-feed/#mvp-demo)<br>
+[View the architecture](https://lilabrooks.github.io/aws-public-change-feed/#flow) · [See a Slack alert](https://lilabrooks.github.io/aws-public-change-feed/#slack-sample)
 
 ## Contents
 
@@ -200,6 +201,8 @@ Follow the operations runbook in this order:
 Preserve each reviewed plan, digest, release ID, package version, preflight result, and trigger readback. The [operations runbook](docs/runbooks/operations.md) owns rollback, recovery, delivery reconciliation, feed changes, and retirement procedures.
 
 ## How it works
+
+[![Processing overview: approved AWS feeds pass through the watcher, matching and routing, DynamoDB, SQS FIFO, and Slack delivery; recovery writes back to DynamoDB.](docs/assets/readme-overview.svg)](https://lilabrooks.github.io/aws-public-change-feed/#flow)
 
 1. The watcher fetches approved public feeds with URL, DNS, TLS, redirect, size, and parser controls.
 2. It normalizes items and merges duplicate announcement URLs across feeds.
