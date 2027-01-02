@@ -202,7 +202,12 @@ Preserve each reviewed plan, digest, release ID, package version, preflight resu
 
 ## How it works
 
-[![Processing overview: approved AWS feeds pass through the watcher, matching and routing, DynamoDB, SQS FIFO, and Slack delivery; recovery writes back to DynamoDB.](docs/assets/readme-overview.svg)](https://lilabrooks.github.io/aws-public-change-feed/#flow)
+<a href="https://lilabrooks.github.io/aws-public-change-feed/#flow">
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/assets/readme-overview-mobile.svg">
+    <img src="docs/assets/readme-overview.svg" alt="Processing overview: approved AWS feeds pass through the watcher, matching and routing, DynamoDB, SQS FIFO, and Slack delivery; recovery writes back to DynamoDB.">
+  </picture>
+</a>
 
 1. The watcher fetches approved public feeds with URL, DNS, TLS, redirect, size, and parser controls.
 2. It normalizes items and merges duplicate announcement URLs across feeds.
