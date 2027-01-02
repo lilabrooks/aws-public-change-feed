@@ -97,8 +97,19 @@
       color: var(--compact-muted);
     }
 
+    #mvp-demo {
+      padding-top: clamp(24px, 4vh, 48px);
+    }
+
+    #mvp-demo h2 {
+      font-size: clamp(1.5rem, 8vw, 3rem);
+      text-wrap: balance;
+    }
+
     .mvp-video-frame {
-      margin-top: 32px;
+      position: relative;
+      max-width: max(480px, calc((100svh - 120px) * 16 / 9));
+      margin: 20px auto 0;
       overflow: hidden;
       border: 1px solid var(--compact-rule);
       border-radius: 4px;
@@ -111,6 +122,41 @@
       height: auto;
       aspect-ratio: 16 / 9;
       background: #080e1a;
+    }
+
+    .mvp-play {
+      position: absolute;
+      z-index: 1;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: clamp(60px, 10vw, 112px);
+      aspect-ratio: 1;
+      padding: 0;
+      border: 3px solid white;
+      border-radius: 50%;
+      background: linear-gradient(#19acff, #006ee6);
+      box-shadow: 0 4px 24px #0009;
+      cursor: pointer;
+    }
+
+    .mvp-play::before {
+      content: "";
+      display: block;
+      width: 36%;
+      height: 44%;
+      margin-left: 37%;
+      background: white;
+      clip-path: polygon(0 0, 100% 50%, 0 100%);
+    }
+
+    .mvp-play:hover {
+      background: #0071d9;
+    }
+
+    .mvp-play:focus-visible {
+      outline: 4px solid #ffcf57;
+      outline-offset: 4px;
     }
 
     .mvp-evidence-meta {
@@ -458,15 +504,9 @@
 
     <section class="compact-section" id="mvp-demo">
       <div class="compact-shell">
-        <div class="compact-section-head">
-          <p class="compact-eyebrow">5:09 walkthrough</p>
-          <div>
-            <h2 class="compact-section-title">Architecture, delivery, and operations.</h2>
-            <p class="compact-section-copy">The video traces the five Lambda roles, DynamoDB state, SQS delivery, exact S3 releases, and measured recovery and load results. Rollback and readiness start at 2:59; supervised operation and maintenance start at 3:47. Private account and Slack details are omitted.</p>
-          </div>
-        </div>
-
+        <h2 class="compact-section-title">Watch the walkthrough (5:09)</h2>
         <div class="mvp-video-frame">
+          <button type="button" class="mvp-play" aria-label="Play walkthrough" hidden></button>
           <video
             class="mvp-video"
             data-mvp-video
@@ -490,6 +530,8 @@
             Your browser cannot play this video. <a href="./media/walkthrough-v4/aws-public-change-alerting-walkthrough.mp4">Download the MP4</a> instead.
           </video>
         </div>
+
+        <p class="compact-section-copy">The video traces the five Lambda roles, DynamoDB state, SQS delivery, exact S3 releases, and measured recovery and load results. Rollback and readiness start at 2:59. Supervised operation and maintenance start at 3:47. Private account and Slack details are omitted.</p>
 
         <dl class="site-spec mvp-evidence-meta">
           <div class="site-spec-row">
@@ -743,5 +785,29 @@ Recommended review action: Review supported Kubernetes versions and plan require
     <span>AWS Public Change Alerting</span>
     <span>Copyright © 2026 Lila Brooks · <a rel="license" href="https://github.com/lilabrooks/aws-public-change-feed/blob/main/LICENSE">Apache-2.0</a> · <a href="./compact-theme-LICENSE.txt">Compact Theme BSD-2-Clause</a></span>
   </footer>
+  <script>
+    const video = document.querySelector("[data-mvp-video]");
+    const playButton = document.querySelector(".mvp-play");
+
+    // Some mobile browsers start with the default caption track disabled.
+    // Set it once so subsequent changes stay under the viewer's control.
+    const captions = video.querySelector('track[kind="captions"][default]');
+    if (captions) captions.track.mode = "showing";
+
+    // Hand off to the native controls once playback starts, including keyboard focus.
+    video.addEventListener("playing", () => {
+      if (document.activeElement === playButton) video.focus({ preventScroll: true });
+      playButton.hidden = true;
+    }, { once: true });
+
+    playButton.addEventListener("click", () => {
+      video.play().catch(() => {
+        // Leave the native controls available if the browser rejects playback.
+        playButton.hidden = true;
+        video.focus({ preventScroll: true });
+      });
+    });
+    playButton.hidden = false;
+  </script>
 </body>
 </html>
