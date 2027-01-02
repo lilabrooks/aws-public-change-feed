@@ -38,6 +38,7 @@ WALKTHROUGH_FILES = {
     "aws-public-change-alerting-walkthrough.mp4",
     "captions.vtt",
     "chapters.vtt",
+    "player-poster.svg",
     "poster.png",
     "poster.svg",
     *(f"scene-{number:02d}.svg" for number in range(1, 11)),
@@ -513,7 +514,7 @@ def validate_repository(root: Path) -> list[str]:
             errors.append(f"{PAGE_PATH}: MVP video is missing attributes: {', '.join(missing_attributes)}")
         if video.get("preload") != "metadata":
             errors.append(f"{PAGE_PATH}: MVP video must preload metadata only")
-        if video.get("poster") != "./media/walkthrough-v4/poster.png":
+        if video.get("poster") != "./media/walkthrough-v4/player-poster.svg":
             errors.append(f"{PAGE_PATH}: MVP video must use the reviewed poster")
         if video.get("width") != "1920" or video.get("height") != "1080":
             errors.append(f"{PAGE_PATH}: MVP video dimensions must be 1920 by 1080")

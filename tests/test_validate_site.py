@@ -224,6 +224,15 @@ class SiteValidatorTests(unittest.TestCase):
             errors = validator.validate_repository(root)
         self.assertTrue(any("digest mismatch" in error and poster.name in error for error in errors))
 
+    def test_walkthrough_rejects_the_opening_slide_as_the_player_poster(self):
+        directory, root = self.make_repository()
+        with directory:
+            page = root / "site/index.html"
+            text = page.read_text(encoding="utf-8").replace("player-poster.svg", "poster.png")
+            page.write_text(text, encoding="utf-8")
+            errors = validator.validate_repository(root)
+        self.assertTrue(any("must use the reviewed poster" in error for error in errors))
+
     def test_mvp_video_requires_metadata_only_preload(self):
         directory, root = self.make_repository()
         with directory:
